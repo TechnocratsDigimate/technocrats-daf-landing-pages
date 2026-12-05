@@ -69,15 +69,34 @@ Tests:
 - Article 3: added a separate "Expanded assessment" section at owner's instruction — 20 questions, 23 answers (15 ChatGPT, 8 Perplexity), 0 mentions, 0 site citations of 22 answers with captured links (Q06 Perplexity capture unavailable). Verified against `tdx-expanded-panel-2026-12-05.json` and now enforced by the generator (`expandedEvidenceChecks`; negative test with a wrong count fails the build). Original 0/6 baseline table unchanged.
 - Gates before PR: `npm run quality` exit 0 (lint, types, 20/20 policy, SEO + article sync, build); API 13/13, client 11/11, security smoke pass; protected pages and `public/ai-visibility-pilot.html` no diff. Local production server: 3 articles 200, one H1, Article JSON-LD, 2 snapshot CTAs, no noindex, 0 axe violations desktop + mobile, 22 internal links 200; old white-label URL 308 → new URL.
 
+## Milestone 5 — Live in production (verified 6 December 2026, ~20:08 IST)
+
+PR #21 squash-merged as `b56bee3cd4f761cd5781a5f1e98c526cf25c0491` after the required `quality` check passed on head `0d24424`. Hostinger auto-deploy went live about 1.5 minutes after the merge.
+
+Live URLs:
+- https://technocratsdigimate.com/how-to-check-chatgpt-visibility.html
+- https://technocratsdigimate.com/white-label-aeo-geo-services.html
+- https://technocratsdigimate.com/tdx-ai-visibility-baseline.html
+
+Production evidence (`scripts/verify-organic.py`, 0 errors):
+- **Pages:** 9 pages return 200 with self-referencing canonicals, one H1 each and no noindex. 24 internal links/images return 200.
+- **Structured data:** each article has Article + Organization + BreadcrumbList. `datePublished` and `dateModified` are 2026-12-06, and the author is `#organization`.
+- **Sitemap:** HTTP 200. All three articles are listed with lastmod 2026-12-06. The old white-label blog URL is no longer listed.
+- **Redirect:** `/blog/white-label-aeo-geo-services-agencies` returns 308 to `/white-label-aeo-geo-services.html`. The trailing-slash variant takes two 308 hops to the same place.
+- **Crawlers:** robots.txt allows Googlebot, OAI-SearchBot and PerplexityBot on the pages and blocks `/api/`.
+- **Article 3 content:** the separate 0/6 baseline table and the expanded 20/23 section are both live, and the approval line names Gautam Punj, Founder.
+- **Browser and accessibility:** desktop 1440 and iPhone 13 show no overflow or console errors, 2 snapshot CTAs per article, and 0 axe WCAG 2.1 AA violations on all three articles.
+- **Unchanged files:** the landing page and the self-assessment are byte-identical to the repo (sha256 `f0487564…` and `95c04ff8…`). The protected pages have no diff since `0feee12`.
+
 ## Blockers / owner decisions
 
-1. **Publish milestone 1**: merge branch `claude/steal-001-continuation-jh81i0` to `main` (Hostinger auto-deploys main). Not merged by Claude: production change needs owner approval.
-2. **Content review of the three supplied articles** (Milestone 3). To publish one: in its JSON set `status: "approved"`, `datePublished`, `dateModified`, `approvedBy` (real reviewer name) and `approvedOn`; run `npm run ai-articles:build` then `npm run quality`; commit; merge to main. Then run `python scripts/verify-organic.py --output <file>` against production and submit the sitemap in Search Console.
+1. ~~Publish milestones 1–3~~ Done: PR #21, live 6 Dec 2026.
+2. ~~Content review~~ Done (approved by Gautam Punj, 6 Dec 2026). To publish future articles, follow the same steps: To publish one: in its JSON set `status: "approved"`, `datePublished`, `dateModified`, `approvedBy` (real reviewer name) and `approvedOn`; run `npm run ai-articles:build` then `npm run quality`; commit; merge to main. Then run `python scripts/verify-organic.py --output <file>` against production and submit the sitemap in Search Console.
 3. **Meta Lead signal is shared**: the pixel's `Lead` also serves Indian funnels and existing ad set "TD | Lead Gen | 260624" optimises on it. Before any STEAL-001 campaign, create a custom conversion `Lead` where `content_category = ai_visibility` and optimise on that. Exclude QA leads (rows 19–28, utm_source=qa) from reporting. No ad/pixel change was made.
 4. **UTM capture depends on analytics consent** (by design in `page.js`). Visitors who reject/ignore the banner arrive in the sheet without campaign source. Owner/legal decision whether first-party UTM storage on the lead record should be consent-independent; not changed.
-5. Search Console indexing status / GA4 reports need the owner's logged-in session (not accessible from this environment).
+5. **Search Console (owner, logged in):** no Search Console tool is connected to this session, and Google retired the anonymous sitemap ping. Resubmit `https://technocratsdigimate.com/sitemap.xml` under Sitemaps, then use URL Inspection → Request indexing for the 3 article URLs. GA4 reports also need the owner's session.
 6. US payment collection route still unverified (see organic-growth doc) — required before the first USD 1,000 can be collected.
 
 ## Exact next action
 
-Owner: review the three draft screenshots, reply with approval (and reviewer name/date) or edits. Claude then flips status, builds, runs the gates and pushes; owner merges `claude/steal-001-continuation-jh81i0` to main to deploy. Until then nothing in Milestones 1–3 is live.
+Owner: in Search Console, resubmit the sitemap and request indexing for the three article URLs, then record the date. Next Monday, run the weekly measurement procedure in `docs/steal-001-organic-growth.md`. Before any STEAL-001 Meta campaign, create the `content_category = ai_visibility` custom conversion (blocker 3).
