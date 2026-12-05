@@ -9,8 +9,8 @@ export function generateStaticParams() {
   return COURSES.map((c) => ({ slug: c.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
-  const course = getCourseBySlug(params.slug);
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const course = getCourseBySlug((await params).slug);
   if (!course) return {};
   return {
     title: `${course.title} | Technocrats Digital`,
@@ -18,8 +18,8 @@ export function generateMetadata({ params }: { params: { slug: string } }) {
   };
 }
 
-export default function CoursePage({ params }: { params: { slug: string } }) {
-  const course = getCourseBySlug(params.slug);
+export default async function CoursePage({ params }: { params: Promise<{ slug: string }> }) {
+  const course = getCourseBySlug((await params).slug);
   if (!course) notFound();
 
   const discount = Math.round(((course.originalPrice - course.price) / course.originalPrice) * 100);

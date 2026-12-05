@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 
-export default function StudyAbroadThankyou({
+export default async function StudyAbroadThankyou({
   searchParams,
 }: {
-  searchParams: Record<string, string>;
+  searchParams: Promise<Record<string, string>>;
 }) {
-  const name = searchParams.name ? `&name=${encodeURIComponent(searchParams.name)}` : "";
+  const query = await searchParams;
+  const name = query.name ? `&name=${encodeURIComponent(query.name)}` : "";
   redirect(`/thank-you?niche=Study+Abroad${name}`);
 }

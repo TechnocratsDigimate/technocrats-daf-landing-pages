@@ -7,13 +7,14 @@ export const metadata = {
   title: "Payment Successful | Technocrats Digital",
 };
 
-export default function ThankYouCoursePage({
+export default async function ThankYouCoursePage({
   searchParams,
 }: {
-  searchParams: { slug?: string; name?: string };
+  searchParams: Promise<{ slug?: string; name?: string }>;
 }) {
-  const course = searchParams.slug ? getCourseBySlug(searchParams.slug) : undefined;
-  const name = searchParams.name ?? "there";
+  const query = await searchParams;
+  const course = query.slug ? getCourseBySlug(query.slug) : undefined;
+  const name = query.name ?? "there";
 
   const message = course?.thankYouMessage ??
     "Your purchase is confirmed! You'll receive access details on WhatsApp within 2 hours.";
