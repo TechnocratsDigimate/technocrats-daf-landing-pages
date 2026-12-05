@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import ts from "typescript";
+
+// Runs the real handler with an injected transport. No live CRM, email or Meta calls.
+const source = readFileSync(new URL("../lib/ai-visibility-lead.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const { submitAiVisibilityLead } = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+const origin = "https://technocratsdigimate.com";
+const request = () => new Request(origin + "/api/leads", { headers: { origin } });
+const payload = () => ({
+  niche: "ai_visibility", formType: "ai_visibility_snapshot",
+  requestId: randomUUID(), contactConsent: true, consentStatus: "snapshot_request_consent_v1",
+  answers: { name: "Internal QA", email: randomUUID() + "@example.com", website: "https://example.com/private?q=secret",
+    market: "Test service, Austin TX", role: "Agency owner / founder", companyFax: "" }
+});
+const options = fetcher => ({ webhookUrl: "https://example.invalid/test-receiver", fetcher });
+const noCall = () => { throw new Error("Unexpected external call"); };
+
+test("validated payload preserves routing, strips private URL data and requires explicit acknowledgement", async () => {
+  const body = payload();
+  body.utm = { utm_source: "qa", utm_campaign: "test@example.com", arbitrary: "not forwarded" };
+  const calls = [];
+  const result = await submitAiVisibilityLead(body, request(), options(async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return Response.json({ ok: true });
+  }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { ok: true, duplicate: false, requestId: body.requestId });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].body.answers.website, "https://example.com");
+  assert.equal(calls[0].body.niche, "ai_visibility");
+  assert.equal(calls[0].body.pagePath, "/ai-visibility-pilot.html");
+  assert.equal(calls[0].body.answers.role, "Agency owner / founder");
+  assert.equal(calls[0].body.consent, "snapshot_request_consent_v1");
+  assert.equal(calls[0].body.utm.utm_source, "qa");
+  assert.equal(calls[0].body.utm.utm_campaign, undefined);
+  assert.equal(calls[0].body.utm.arbitrary, undefined);
+});
+test("contact consent, required fields, honeypot, URLs and role validated server-side", async () => {
+  for (const mutate of [
+    b => { b.contactConsent = false; }, b => { b.consentStatus = ""; },
+    b => { b.answers.email = "invalid"; }, b => { b.answers.name = " "; },
+    b => { b.answers.name = "x".repeat(101); }, b => { b.answers.role = "made up"; },
+    b => { b.answers.website = "https://user:password@example.com"; },
+    b => { b.answers.website = "http://127.0.0.1"; },
+    b => { b.answers.website = "http://company.internal"; },
+    b => { b.answers.website = "javascript:alert(1)"; },
+    b => { b.answers.companyFax = "bot"; }, b => { b.answers = []; },
+    b => { b.requestId = "invalid"; }
+  ]) {
+    const body = payload(); mutate(body);
+    assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 400);
+  }
+});
+test("cross-origin or missing-origin requests rejected before delivery", async () => {
+  for (const headers of [{ origin: "https://other.example" }, {}]) {
+    const req = new Request(origin + "/api/leads", { headers });
+    assert.equal((await submitAiVisibilityLead(payload(), req, options(noCall))).status, 403);
+  }
+});
+test("production origin survives internal proxy URLs; arbitrary forwarded origins are rejected", async () => {
+  const proxied = new Request("http://localhost:3000/api/leads", {
+    headers: { origin, host: "technocratsdigimate.com" }
+  });
+  assert.equal((await submitAiVisibilityLead(payload(), proxied, options(async () => Response.json({ ok: true })))).status, 200);
+  const forged = new Request("http://localhost:3000/api/leads", {
+    headers: { origin: "https://untrusted.example", "x-forwarded-host": "untrusted.example" }
+  });
+  assert.equal((await submitAiVisibilityLead(payload(), forged, options(noCall))).status, 403);
+});
+test("missing destination fails closed without external calls", async () => {
+  assert.equal((await submitAiVisibilityLead(payload(), request(), { fetcher: noCall })).status, 503);
+});
+test("200 HTML, empty JSON, explicit rejection and upstream HTTP failures never become success", async () => {
+  for (const response of [
+    new Response("<html>Login</html>"), Response.json({}), Response.json({ ok: false }),
+    Response.json({ ok: true }, { status: 500 })
+  ]) {
+    assert.equal((await submitAiVisibilityLead(payload(), request(), options(async () => response))).status, 502);
+  }
+});
+test("duplicate acknowledgement is preserved for conversion suppression", async () => {
+  const result = await submitAiVisibilityLead(payload(), request(), options(async () => Response.json({ ok: true, duplicate: true })));
+  assert.equal((await result.json()).duplicate, true);
+});
+test("network rejection and timeout have distinct non-success responses", async () => {
+  assert.equal((await submitAiVisibilityLead(payload(), request(), options(async () => { throw new Error("offline"); }))).status, 502);
+  const result = await submitAiVisibilityLead(payload(), request(), {
+    ...options((_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("timeout")), { once: true });
+    })), timeoutMs: 5
+  });
+  assert.equal(result.status, 504);
+});
+test("repeated requests are limited within a process", async () => {
+  const body = payload();
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await submitAiVisibilityLead(body, request(), options(async () => Response.json({ ok: true })))).status, 200);
+  }
+  assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 429);
+});
