@@ -135,11 +135,29 @@ test("both current journeys preserve enquiry type, preferred time, timezone and 
     assert.equal((await retry.json()).duplicate, true);
     body.answers.preferredTime = "Friday noon";
     assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 409);
-    for (const invalid of [{ timezone: "Unknown/City" }, { preferredTime: "" }, { phone: "not a phone" }, { businessType: "invented" }]) {
+    for (const invalid of [{ timezone: "Unknown/City" }, ...(demo ? [{ preferredTime: "" }] : []), { phone: "not a phone" }, { businessType: "invented" }]) {
       const bad = { ...body, requestId: randomUUID(), answers: { ...body.answers, ...invalid } };
       assert.equal((await submitAiVisibilityLead(bad, request(), options(noCall))).status, 400);
     }
   }
+});
+
+test("snapshot accepts three contact fields without invented qualification or meeting data", async () => {
+  const body = payload();
+  body.answers = { name: "Minimal snapshot", email: "minimal@example.com", website: "https://example.com" };
+  let delivered;
+  const result = await submitAiVisibilityLead(body, request(), options(async (_url, init) => {
+    delivered = JSON.parse(init.body); return Response.json({success:true});
+  }));
+  assert.equal(result.status,200);
+  assert.equal(delivered.businessType, "");
+  assert.equal(delivered.preferredTime, "");
+  assert.equal(delivered.timezone, "");
+  assert.equal(delivered.enquiryType, "free_snapshot");
+  body.formType = "ai_visibility_demo";
+  body.consentStatus = "demo_request_consent_v1";
+  body.requestId = randomUUID();
+  assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status,400);
 });
 
 test("in-flight duplicate never reaches the receiver twice", async () => {

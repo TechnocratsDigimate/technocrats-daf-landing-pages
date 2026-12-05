@@ -1,0 +1,169 @@
+{
+  "title": "TDX self-assessment — US AI visibility baseline",
+  "website": "https://technocratsdigimate.com/",
+  "measurementDate": "2026-12-05",
+  "type": "Self-assessment, not a customer success story",
+  "method": "Three identical, unbranded US buyer-intent prompts, once each on ChatGPT and Perplexity. Fresh conversation per prompt. ChatGPT temporary chat with personalization off; existing account, Medium UI setting. Perplexity signed-out default Search. No paid API or model upgrade. US intent stated in prompts; US geolocation not verified. Exact model versions not exposed/recorded.",
+  "limitations": [
+    "Six responses are a small convenience sample, not a representative estimate, ranking or market share. No repeated runs or statistical confidence claim.",
+    "Mention rate counts answers naming Technocrats Digimate or TDX; citation rate counts answers linking technocratsdigimate.com. Each answer counts once.",
+    "Three matched prompts collected on each platform. Two additional Perplexity queries were not run after sign-in was required; they do not enter the denominator.",
+    "Gemini and Google AI Search were not measured. Unmeasured platforms are not scored as zero.",
+    "Provider names and claims reflect the AI responses, not endorsements or verified capabilities. Services and software tools are mixed in the agency query.",
+    "The report is a point-in-time baseline. Output can change with model, date, wording, session, geography and retrieval. No causal or growth claim is supported."
+  ],
+  "entries": [
+    {
+      "id": "q1",
+      "platform": "Perplexity",
+      "promptId": "q1",
+      "prompt": "Which agencies should a US small business consider for an AI search visibility audit? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:11:43.388Z",
+      "responseExcerpt": "For a US small business, prioritize agencies that test real buyer questions across major AI engines, diagnose technical access and structured data, and provide a clear remediation plan—not just a generic “AI SEO” report. Based on published service details and pricing, these five are strong options to evaluate.\ninteliard\n+2",
+      "shortlistedProviders": [
+        "Intelia",
+        "SEMPITE",
+        "AskAeo",
+        "Visible Authority",
+        "Solutions for Growth"
+      ],
+      "citedSources": [
+        "https://www.inteliard.com/us/ai-search-optimization",
+        "https://sempite.com/services/ai-search-visibility-geo/",
+        "https://askaeo.ai/services/",
+        "https://visible-authority.com/get-started",
+        "https://solutionsforgrowthllc.com/ai-search-optimization-services/"
+      ],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "478e6f4fd66cf85e90c81f390a3a7fe0cfd6acda0e73e5a51dbf841ab4e51b36"
+    },
+    {
+      "id": "q2",
+      "platform": "Perplexity",
+      "promptId": "q2",
+      "prompt": "Which white-label AI visibility audit providers can a US marketing agency use for client reports? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:12:33.698Z",
+      "responseExcerpt": "For a US marketing agency, the strongest white-label AI visibility audit options fall into two camps: self-serve platforms your team can run repeatedly, and managed, expert-led audits you resell as a premium service. The best fit depends on whether you need recurring reporting at scale, a fully branded client portal, or a polished one-time diagnostic.",
+      "shortlistedProviders": [
+        "Faro",
+        "AI Rank Lab",
+        "Insites",
+        "AISEO",
+        "White Label IQ"
+      ],
+      "citedSources": [
+        "https://byfaro.ai/for-agencies",
+        "https://www.airanklab.com/solutions/agencies",
+        "https://insites.com/use-cases/resellers/",
+        "https://aiseo.ai/solutions/agencies",
+        "http://www.whitelabeliq.com/white-label-website-audit-services/ai-visibility-audit/"
+      ],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "4e5134f3366f96f0be7e0e62e9ece8bd84661059ca3a92aef9935a701df87f34"
+    },
+    {
+      "id": "q3",
+      "platform": "Perplexity",
+      "promptId": "q3",
+      "prompt": "Which agencies can help a US B2B services company improve visibility in ChatGPT and Perplexity? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:13:32.935Z",
+      "responseExcerpt": "Several GEO agencies can help, and the sources cover a range of options. Five well-cited choices for a US B2B services firm are:",
+      "shortlistedProviders": [
+        "Catalyst",
+        "Siege Media",
+        "Omniscient Digital",
+        "Seer Interactive",
+        "First Page Sage"
+      ],
+      "citedSources": [],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "b85fbb2885ab0532366fd73287c82ee0ea2346db30f7a74ead8cd125cc66d591"
+    },
+    {
+      "id": "chatgpt-q1",
+      "platform": "ChatGPT",
+      "promptId": "q1",
+      "prompt": "Which agencies should a US small business consider for an AI search visibility audit? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:17:18.678Z",
+      "responseExcerpt": "For a US small business looking for an AI search visibility audit, I would shortlist Jason Hunter Design, Arobis AI, Top of Search Marketing, O8, and WebFX.",
+      "shortlistedProviders": [
+        "Jason Hunter Design",
+        "Arobis AI",
+        "Top of Search Marketing",
+        "O8",
+        "WebFX"
+      ],
+      "citedSources": [
+        "https://jasonhunterdesign.com/ai-visibility-report/",
+        "https://arobis.ai/ai-visibility-audit",
+        "https://topofsearchmarketing.com/audit/",
+        "https://topofsearchmarketing.com/frameworks/how-to-hire-an-ai-visibility-consultant/",
+        "https://www.o8.agency/ai-search-visibility-audit-your-brand-visible-ai",
+        "https://www.o8.agency/pricing",
+        "https://www.webfx.com/seo/services/seo-audits/",
+        "https://www.webfx.com/seo/pricing/ai-seo/"
+      ],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "2b3b5eb9148757794f4c197918583cbb73df56925e2375c6795c392ef807a995"
+    },
+    {
+      "id": "chatgpt-q2",
+      "platform": "ChatGPT",
+      "promptId": "q2",
+      "prompt": "Which white-label AI visibility audit providers can a US marketing agency use for client reports? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:19:35.135Z",
+      "responseExcerpt": "A US marketing agency can use white-label AI visibility providers to sell AI search optimization, Generative Engine Optimization (GEO) and Answer Engine Optimization (AEO) services without developing its own auditing software.",
+      "shortlistedProviders": [
+        "AI Visibility Desk",
+        "Broadcastwell",
+        "Semrush",
+        "Rankscale",
+        "Andromeda GEO"
+      ],
+      "citedSources": [
+        "https://aivisibilitydesk.com/for-agencies",
+        "https://broadcastwell.com/white-label-audit",
+        "https://www.semrush.com/solutions/white-label-ai-visibility-reports/",
+        "https://rankscale.ai/pricing",
+        "https://www.andromedageo.com/services/white-label"
+      ],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "3e3e4a2adb570ed57058e84d71dcf0417b50842ad2ed3e8ebeb223ecc30d420f"
+    },
+    {
+      "id": "chatgpt-q3",
+      "platform": "ChatGPT",
+      "promptId": "q3",
+      "prompt": "Which agencies can help a US B2B services company improve visibility in ChatGPT and Perplexity? Compare five options and cite sources.",
+      "capturedAt": "2026-12-05T15:21:49.335Z",
+      "responseExcerpt": "For a US B2B services company looking to improve visibility in ChatGPT and Perplexity, I would shortlist five agencies:",
+      "shortlistedProviders": [
+        "First Page Sage",
+        "iPullRank",
+        "Omniscient Digital",
+        "Seer Interactive",
+        "Percepture"
+      ],
+      "citedSources": [
+        "https://firstpagesage.com/",
+        "https://percepture.com/services/geo-services/",
+        "https://ipullrank.com/ai-search-strategy-program",
+        "https://www.seerinteractive.com/generative-engine-optimization",
+        "https://beomniscient.com/",
+        "https://firstpagesage.com/seo-blog/the-best-generative-engine-optimization-geo-agencies/",
+        "https://ipullrank.com/services/relevance-engineering",
+        "https://beomniscient.com/ai-info/",
+        "https://firstpagesage.com/seo-blog/geo-aeo-pricing-statistics/",
+        "https://www.loudface.co/blog/does-ai-recommend-different-agencies-for-seo-and-ai-search"
+      ],
+      "tdxMentioned": false,
+      "tdxCited": false,
+      "captureSha256": "9d7c8677e87b06650e86c604b18b023a18543e7f84ac55140a6b4187d7dcf657"
+    }
+  ]
+}
