@@ -63,6 +63,12 @@ Tests:
 - State B (simulated approval in a throwaway copy, not committed): build exit 0; 3 articles 200, text/html, no robots noindex, self-canonical, exact SEO titles/descriptions, 1 H1, Article+Organization+BreadcrumbList JSON-LD valid, 2 snapshot CTAs each; in sitemap; old white-label URL → 308 to new URL and removed from sitemap; 21 internal links 200 with no redirect chain; desktop 1440 + iPhone 13: no overflow, no console errors; axe-core WCAG 2.1 AA: 0 violations on all three articles.
 - Remaining a11y item (pre-existing, not changed): shared `BrandHeader` "TD" badge white on #F02D2B = 4.1:1. Shared with protected pages, so left for an approved change.
 
+## Milestone 4 — Approval and publication (6 December 2026 IST)
+
+- Owner approval received in session: "APPROVED FOR PUBLICATION. Reviewer: Gautam Punj, Founder, Technocrats Digimate Pvt. Ltd." All three articles: `status: approved`, `approvedOn`/`datePublished`/`dateModified` 2026-12-06 (IST date of approval). Research date remains 2026-12-05.
+- Article 3: added a separate "Expanded assessment" section at owner's instruction — 20 questions, 23 answers (15 ChatGPT, 8 Perplexity), 0 mentions, 0 site citations of 22 answers with captured links (Q06 Perplexity capture unavailable). Verified against `tdx-expanded-panel-2026-12-05.json` and now enforced by the generator (`expandedEvidenceChecks`; negative test with a wrong count fails the build). Original 0/6 baseline table unchanged.
+- Gates before PR: `npm run quality` exit 0 (lint, types, 20/20 policy, SEO + article sync, build); API 13/13, client 11/11, security smoke pass; protected pages and `public/ai-visibility-pilot.html` no diff. Local production server: 3 articles 200, one H1, Article JSON-LD, 2 snapshot CTAs, no noindex, 0 axe violations desktop + mobile, 22 internal links 200; old white-label URL 308 → new URL.
+
 ## Blockers / owner decisions
 
 1. **Publish milestone 1**: merge branch `claude/steal-001-continuation-jh81i0` to `main` (Hostinger auto-deploys main). Not merged by Claude: production change needs owner approval.

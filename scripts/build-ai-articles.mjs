@@ -48,6 +48,20 @@ function validate(a) {
     for (const [k, v] of Object.entries(actual)) if (a.evidenceChecks[k] !== v) errors.push(`${a.slug}: evidence ${k} is ${v}, article states ${a.evidenceChecks[k]}`);
     if (ev.measurementDate !== a.researchDate) errors.push(`${a.slug}: research date ${a.researchDate} != evidence ${ev.measurementDate}`);
   }
+  if (a.expandedEvidenceChecks) {
+    const ex = JSON.parse(readFileSync(a.expandedEvidenceChecks.evidenceFile, "utf8"));
+    const obs = ex.observations;
+    const actual = {
+      questions: new Set(obs.map((o) => o.id)).size,
+      collectedAnswers: obs.length,
+      chatgptAnswers: obs.filter((o) => o.platform === "ChatGPT").length,
+      perplexityAnswers: obs.filter((o) => o.platform === "Perplexity").length,
+      tdxMentions: obs.filter((o) => o.brandMention).length,
+      citationEligibleAnswers: obs.filter((o) => o.citationCaptureStatus === "captured_visible_links").length,
+      tdxCitations: obs.filter((o) => o.brandDomainCitation === true).length,
+    };
+    for (const [k, v] of Object.entries(actual)) if (a.expandedEvidenceChecks[k] !== v) errors.push(`${a.slug}: expanded evidence ${k} is ${v}, article states ${a.expandedEvidenceChecks[k]}`);
+  }
   return errors;
 }
 
@@ -119,7 +133,7 @@ function render(a, all, { preview }) {
     ? `By <span>${esc(a.author)}</span> · Published <time datetime="${a.datePublished}">${fmtDate(a.datePublished)}</time>${a.dateModified !== a.datePublished ? ` · Updated <time datetime="${a.dateModified}">${fmtDate(a.dateModified)}</time>` : ""}`
     : `By <span>${esc(a.author)}</span> · <strong>Draft, not published</strong>`;
   const research = a.researchDate ? `<p class="article-meta">Research date: <time datetime="${a.researchDate}">${fmtDate(a.researchDate)}</time></p>` : "";
-  const review = published ? `<p class="fineprint">Editorially approved for publication by ${esc(a.approvedBy)} on ${fmtDate(a.approvedOn)}.</p>` : "";
+  const review = published ? `<p class="fineprint">Editorially approved for publication by ${esc(a.approvedBy)}${a.approverTitle ? `, ${esc(a.approverTitle)},` : ""} on ${fmtDate(a.approvedOn)}.</p>` : "";
   const sources = (a.sources || []).length ? `<section class="article-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources</h2><ul class="source-links">${a.sources.map((s) => `<li><a href="${s.url.replace(SITE, "")}"${s.url.startsWith(SITE) ? "" : ' rel="noopener" target="_blank"'}>${esc(s.title)}</a> · ${esc(s.publisher)}</li>`).join("")}</ul></section>` : "";
   const relatedHtml = `<nav class="article-related" aria-labelledby="related-title"><h2 id="related-title">Continue reading</h2><ul>${related.map((o) => `<li><a href="${o.path}">${esc(o.h1)}</a></li>`).join("")}<li><a href="/ai-visibility">AI Visibility hub: guides for US agencies</a></li><li><a href="/ai-visibility-self-assessment.html">TDX self-assessment evidence (5 December 2026)</a></li><li><a href="/ai-visibility-pilot.html#pricing">Snapshot, diagnostic and sprint pricing</a></li></ul></nav>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(a.seoTitle)}</title><meta name="description" content="${esc(a.metaDescription)}">${preview ? '<meta name="robots" content="noindex,nofollow">' : ""}<link rel="canonical" href="${url}"><meta property="og:type" content="article"><meta property="og:title" content="${esc(a.seoTitle)}"><meta property="og:description" content="${esc(a.metaDescription)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/assets/ai-visibility/organic-guide.png"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/assets/brand/favicon.png.svg">${CSS}<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script><script src="/assets/ai-visibility/article.js?v=20261205-1" defer></script></head><body><a class="skip-link" href="#article-main">Skip to article</a><div class="page-shell report-shell">${preview && !published ? '<p class="draft-banner" role="note">DRAFT PREVIEW · not published · noindex</p>' : ""}<header class="wrap report-nav"><a class="brand" href="/ai-visibility-pilot.html"><span class="wordmark">TD<span>X</span></span><span class="brand-name">AI Visibility</span></a><a href="${CTA_HREF}" data-cta="article_header">${CTA_LABEL}</a></header><main id="article-main" class="wrap"><nav class="article-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/ai-visibility">AI Visibility</a> / <span aria-current="page">${esc(a.h1)}</span></nav><article class="article-body"><header class="report-hero article-hero"><p class="eyebrow">${esc(a.eyebrow)}</p><h1>${esc(a.h1)}</h1><p class="article-meta">${byline}</p>${research}</header>${renderBody(a.body)}${sources}${review}</article>${relatedHtml}</main><footer class="wrap"><p class="fineprint">Technocrats Digimate Pvt Ltd · TDX AI Visibility · No guarantee of rankings, AI recommendations, traffic or revenue. <a href="/ai-visibility">AI Visibility hub</a> · <a href="/privacy-policy">Privacy</a> · <a href="/ai-visibility-pilot.html#terms">Terms</a></p></footer></div></body></html>\n`;
