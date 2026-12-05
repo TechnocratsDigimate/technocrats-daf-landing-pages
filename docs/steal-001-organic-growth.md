@@ -38,7 +38,11 @@ Owner: Gautam Punj. Review each Monday in IST, using the previous complete Monda
 
 Before release: lint, TypeScript, 20 policy tests, SEO checks and production build passed. 30 API/client/notification tests passed (mocked transports, not integration proof), including four new consent, GA4 command and organic attribution cases. Security smoke passed after allowing its local loopback test; it does not test cloud credentials. Real desktop/mobile rendering checked; a missing inherited blog image was found and replaced for these three articles with an original local diagram. No horizontal overflow observed at the tested mobile width.
 
-Release and live verification results are appended after deployment. GA4 initially showed "No data received from your website yet"; no traffic zero or revenue result is inferred from that. Search Console domain verification initially failed due to absent DNS TXT; the HTTPS URL-prefix method is separate and does not verify all domain variants.
+PR #19 merged as `c0098b12100c942b811b62b96900e9d477675ee2`; both PR and main quality gates passed. Live verification on 5 December 2026 passed seven HTTP pages and 21 internal links/images, including canonical, sitemap and crawler user-agent checks. The public ownership meta tag was present.
+
+Search Console ownership was verified using the HTML tag for the explicitly approved `punj.sunny@gmail.com` account and HTTPS URL-prefix property. Sitemap submission succeeded on 5 December. The previous read date remained 1 December with 60 discovered pages, so this is submission receipt, not proof of processing the new URLs. The commercial URL was reported unknown to Google/not indexed. Its indexing request succeeded and entered the priority crawl queue. Overview metrics are processing; do not report them as zero. Domain-wide DNS verification remains separate and unnecessary for this HTTPS property.
+
+GA4 realtime showed a real landing page view before this release's acceptance test. The first post-release browser snapshot reached sheet row 28 and notification Inbox UID 618 (reference `81e88a52-a33c-40dd-8039-e5507d539d69`, 22:24:32 IST). Attribution was blank because the returning browser retained the old script under the unchanged URL. Public HTTP headers confirmed a seven-day JS cache lifetime. A focused follow-up increments the script URL version before repeating GA4/attribution acceptance. This first receipt is delivery proof only, not attribution proof. All QA contacts are excluded from qualified-customer totals.
 
 ## Primary technical references
 
