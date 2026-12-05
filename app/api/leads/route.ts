@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createHash } from "crypto";
+import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -111,11 +112,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: "Invalid request payload." }, { status: 400 });
   }
 
-  if (!isValidLeadRequest(body)) {
+  // Isolated snapshot flow: validated contact consent and acknowledged routing.
+  // Existing funnels continue through their unchanged handler below.
+  if (body?.niche === "ai_visibility" || body?.formType === "ai_visibility_snapshot" ||
+      body?.page === "ai-visibility-pilot") {
+    return submitAiVisibilityLead(body, request, {
+      webhookUrl: process.env.LEAD_WEBHOOK_URL,
+      notificationEmail: process.env.NOTIFICATION_EMAIL,
+      sheetUrl: process.env.LEAD_GOOGLE_SHEET_URL
+    });
+  }
+
+  if (!body || !isValidLeadRequest(body)) {
     console.error("[/api/leads] Invalid lead payload — missing required fields.", {
-      hasNiche: Boolean(body.niche),
-      hasPage: Boolean(body.page),
-      hasAnswers: Boolean(body.answers),
+      hasNiche: Boolean(body?.niche),
+      hasPage: Boolean(body?.page),
+      hasAnswers: Boolean(body?.answers),
     });
     return NextResponse.json({ ok: false, message: "Missing required lead fields." }, { status: 400 });
   }
