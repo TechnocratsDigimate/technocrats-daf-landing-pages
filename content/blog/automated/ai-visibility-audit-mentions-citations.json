@@ -1,0 +1,49 @@
+{
+  "slug": "ai-visibility-audit-mentions-citations",
+  "title": "How to measure ChatGPT brand mentions and citations in an AI visibility audit",
+  "metaTitle": "How to measure ChatGPT brand mentions and citations in an AI visibility audit",
+  "metaDescription": "A reproducible AI visibility audit method: buyer-intent prompts, actual responses, citations, competitor counts and honest coverage limits.",
+  "primaryQuery": "How to measure ChatGPT brand mentions and citations in an AI visibility audit",
+  "searchIntent": "US agency commercial investigation",
+  "category": "AI Visibility",
+  "author": "Technocrats Digimate",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "summary": "A reproducible AI visibility audit method: buyer-intent prompts, actual responses, citations, competitor counts and honest coverage limits.",
+  "body": "## A mention and a citation answer different questions\n\nA brand mention means the collected answer names the business. A website citation means the answer links to that business's domain. An answer can mention a business without linking to it, or cite its website without recommending it. Report these observations separately before drawing a commercial conclusion.\n\nAn AI visibility audit is a sampled observation of answers under recorded conditions. It is not an official platform ranking or a census of everything a model knows. If a provider offers a single score, ask for the prompts and denominator behind it.\n\n## Choose prompts that reflect a buying decision\n\nFor a US agency, useful questions include which white-label providers offer client reports, which audit services show transparent pricing and which partners implement specific improvements. For a local business, use its real service and market. Keep branded questions separate: asking about your company directly creates a different test from asking for provider recommendations without naming it.\n\nBuild a fixed panel before testing. Record exact wording and a stable question ID. Include several relevant buying situations without flooding the panel with minor variants designed to produce a favourable result. A twenty-question panel is a practical starting design, not a statistical guarantee.\n\n## Record the conditions and preserve each answer\n\n- Exact prompt, platform, visible mode and collection timestamp with timezone.\n- Whether the session was fresh, signed in, temporary and personalised.\n- Requested market, separately from verified physical location.\n- Complete answer, available citation links and the observed competitor names.\n- Completion status and a specific reason for any unavailable measurement.\n\nDo not silently rerun a negative answer until a positive one appears. If an answer fails to load, retain that status and make any retry a separate observation. Capture visible evidence before closing temporary sessions; a private conversation URL may not be reproducible by another reader.\n\n## Calculate rates using completed answers only\n\nBrand mention rate is the number of completed answers naming the brand divided by the number of completed answers in the stated sample. Citation rate is the number of completed answers linking to the brand's domain divided by that same denominator. Count each brand at most once per answer, even if it appears repeatedly.\n\nFor competitor comparison, use the same completed answers and counting rule. Normalise obvious spelling variants, but avoid matching unrelated businesses with similar names. A cited directory is not a citation to the brand's own domain. Retain both the original link and any normalised domain used for counting.\n\nIf a platform is unavailable, its rate is unavailable—not zero. If only one platform completed the panel, report that platform's results without suggesting all-platform coverage. A combined rate can hide changes in the mix of platforms, so compare platform-level results first.\n\n## What our own baseline establishes\n\nOn 5 December 2026, TDX collected six answers: three unbranded US buyer-intent prompts on ChatGPT and Perplexity. None named Technocrats Digimate or cited technocratsdigimate.com. The baseline is therefore 0/6 mentions and 0/6 website citations. Read the [actual sample and limitations](/ai-visibility-self-assessment.html).\n\nThose six answers do not establish that TDX never appears in AI answers. Exact model versions and US geolocation were not verified. Gemini and Google AI Search were not measured. The sample is a TDX self-assessment, not customer proof or a claim of improvement.\n\n## Turn observations into testable changes\n\nFirst check that important pages can be fetched, indexed where appropriate and found through internal links. Then inspect whether the service, audience, scope and pricing are clearly stated. Finally, examine the sources actually cited in missed queries and identify factual information your site can usefully provide without copying those sources or inventing authority.\n\n[OpenAI documents separate search and training crawlers](https://developers.openai.com/api/docs/bots). [Perplexity documents its own search crawler](https://docs.perplexity.ai/docs/resources/perplexity-crawlers). A successful request using a crawler's user-agent string is only a diagnostic; it does not prove the real crawler visited or that the platform will cite you.\n\nRepeat the fixed panel after changes, recording model or access changes. Keep baseline and follow-up files separate. An increase following an edit is an observation, not proof the edit caused it.\n\n## Start with an evidence check\n\n[Get My Free AI Visibility Snapshot](/ai-visibility-pilot.html#request). TDX reviews one authorised public website and confirms the available scope by email. See [pricing and scope](/ai-visibility-pilot.html#pricing) or return to the [AI Visibility hub](/ai-visibility).",
+  "sources": [
+    {
+      "id": "google-ai",
+      "title": "Optimizing your website for generative AI features on Google Search",
+      "publisher": "Google Search Central",
+      "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
+    },
+    {
+      "id": "tdx-baseline",
+      "title": "TDX self-assessment: six sampled answers, 5 December 2026",
+      "publisher": "Technocrats Digimate",
+      "url": "https://technocratsdigimate.com/ai-visibility-self-assessment.html"
+    }
+  ],
+  "checklist": [],
+  "relatedContent": [
+    "/ai-visibility",
+    "/ai-visibility-pilot.html",
+    "/ai-visibility-self-assessment.html"
+  ],
+  "ctaType": "ai-visibility-snapshot",
+  "generationMethod": "Original AI-assisted draft; owner editorial approval on 5 December 2026",
+  "qualityChecks": {},
+  "publicationMode": "manual-review",
+  "monetisationEligible": false,
+  "adEligible": false,
+  "status": "approved",
+  "image": "/assets/ai-visibility/organic-guide.png",
+  "canonicalUrl": "https://technocratsdigimate.com/blog/ai-visibility-audit-mentions-citations",
+  "reviewer": "Gautam Punj",
+  "humanReview": {
+    "approved": true,
+    "date": "2026-12-05",
+    "basis": "Owner explicitly approved all three after reviewing the complete drafts in this session."
+  }
+}

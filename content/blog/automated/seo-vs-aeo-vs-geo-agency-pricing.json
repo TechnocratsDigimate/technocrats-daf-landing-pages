@@ -1,0 +1,49 @@
+{
+  "slug": "seo-vs-aeo-vs-geo-agency-pricing",
+  "title": "SEO vs AEO vs GEO: what should a US agency actually buy?",
+  "metaTitle": "SEO vs AEO vs GEO: what should a US agency actually buy?",
+  "metaDescription": "Understand SEO, AEO and GEO scope, compare audit and implementation costs, and choose a measurable first step without ranking guarantees.",
+  "primaryQuery": "SEO vs AEO vs GEO: what should a US agency actually buy?",
+  "searchIntent": "US agency commercial investigation",
+  "category": "AI Visibility",
+  "author": "Technocrats Digimate",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "summary": "Understand SEO, AEO and GEO scope, compare audit and implementation costs, and choose a measurable first step without ranking guarantees.",
+  "body": "## Choose the work before choosing the label\n\nSEO, AEO and GEO describe overlapping areas of search work. For an agency owner, the useful question is which buyer problem a proposed activity addresses and how you will verify its delivery. A new acronym is not a reason to replace working SEO or purchase a larger retainer.\n\nSEO addresses discovery and visibility in search. AEO commonly emphasises clear answers to questions. GEO commonly emphasises how generative systems represent and cite a business. These are working industry descriptions, not three mutually exclusive technical standards.\n\n## Where the practical work overlaps\n\nAll three can involve crawlable pages, clear navigation, accurate business details and useful service information. For Google AI search features, Google's [official guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) remains grounded in search fundamentals. A vendor should explain the proposed change to your actual pages, rather than claiming that a special AI file or proprietary acronym creates eligibility.\n\nStructured data should accurately describe content that is visible on the page. Organisation and Service markup can describe a real business and offer; they do not manufacture expertise or guarantee a citation. [Google's structured data rules](https://developers.google.com/search/docs/appearance/structured-data/sd-policies) require accurate representation. Invented ratings, customers and reviews have no place in an evidence-led service.\n\n## Match the purchase to the problem\n\n- If the site cannot be crawled or important pages are missing from navigation, prioritise a technical diagnosis and scoped fixes.\n- If clients ask whether AI answers mention them, buy a documented answer sample with actual responses, citations and coverage limits.\n- If a service page leaves audience, scope or pricing unclear, improve that information after checking it with the business owner.\n- If changes have already shipped, repeat the same prompt panel and measure enquiries before buying more content.\n\nFor a US agency, a white-label provider may help deliver the assessment or implementation. Confirm client ownership, approval responsibilities and report branding separately. The supplier should not contact your client without the agreed arrangement.\n\n## How to compare AI visibility pricing\n\nCompare deliverables rather than headline prices. A five-prompt introductory sample and a repeated multi-platform assessment are different purchases. Ask how many prompts will be tested, which platforms are accessible, how unavailable answers are handled, whether implementation is included and who will verify the completed work.\n\nTDX currently lists four options in USD. The Free Snapshot covers one website, five buyer-intent prompts across up to two accessible platforms, an evidence summary and three priorities. The $149 Diagnostic covers a deeper agreed assessment. The $497 Implementation Sprint delivers a focused agreed set of changes. Managed services are quoted to scope.\n\nSee the [current offer and exclusions](/ai-visibility-pilot.html#pricing). Scope, access, timing and applicable taxes are confirmed before paid work. The diagnostic and sprint are not unlimited services, and the page does not take payment or start a subscription. We do not promise mentions, rankings, traffic, leads or revenue.\n\n## Evidence to ask for before committing\n\nAsk for the original prompt, dated answer, citation URLs and counting method behind a sample result. Check whether a case study is a client engagement or the provider's own experiment. Look for explicit missing coverage instead of a score for a platform that was never measured.\n\nOur [TDX self-assessment](/ai-visibility-self-assessment.html) reports zero mentions and zero website citations across six answers collected on 5 December 2026. That is a limited baseline, not a customer success story. It does not prove universal absence or predict future outcomes.\n\n## Define success in commercial terms\n\nSearch impressions and AI mentions are useful diagnostic signals, but your agency ultimately needs qualified conversations and collected revenue. Agree what qualifies as an enquiry: a real business, a relevant service need, a market you serve and a contact authorised to discuss the work. Keep test submissions, duplicates and spam separate.\n\nTrack the path from content visit to snapshot request, qualification, paid scope and payment received. Do not treat a quote, invoice or booked call as collected revenue. Traffic from AI products may arrive without a usable referrer, so analytics will not capture every AI-assisted buying journey.\n\n## A sensible first purchase\n\nStart with a small evidence sample, identify one meaningful gap and agree a bounded implementation task. Repeat comparable measurements after publication. This makes the next spending decision reviewable even when visibility is low.\n\n[Get My Free AI Visibility Snapshot](/ai-visibility-pilot.html#request). No card or required call. Share your website, name and business email; we will confirm fit, market and timing. Explore more in the [AI Visibility hub](/ai-visibility).",
+  "sources": [
+    {
+      "id": "google-ai",
+      "title": "Optimizing your website for generative AI features on Google Search",
+      "publisher": "Google Search Central",
+      "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
+    },
+    {
+      "id": "tdx-baseline",
+      "title": "TDX self-assessment: six sampled answers, 5 December 2026",
+      "publisher": "Technocrats Digimate",
+      "url": "https://technocratsdigimate.com/ai-visibility-self-assessment.html"
+    }
+  ],
+  "checklist": [],
+  "relatedContent": [
+    "/ai-visibility",
+    "/ai-visibility-pilot.html",
+    "/ai-visibility-self-assessment.html"
+  ],
+  "ctaType": "ai-visibility-snapshot",
+  "generationMethod": "Original AI-assisted draft; owner editorial approval on 5 December 2026",
+  "qualityChecks": {},
+  "publicationMode": "manual-review",
+  "monetisationEligible": false,
+  "adEligible": false,
+  "status": "approved",
+  "image": "/assets/ai-visibility/organic-guide.png",
+  "canonicalUrl": "https://technocratsdigimate.com/blog/seo-vs-aeo-vs-geo-agency-pricing",
+  "reviewer": "Gautam Punj",
+  "humanReview": {
+    "approved": true,
+    "date": "2026-12-05",
+    "basis": "Owner explicitly approved all three after reviewing the complete drafts in this session."
+  }
+}

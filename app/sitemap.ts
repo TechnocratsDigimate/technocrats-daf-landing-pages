@@ -7,20 +7,23 @@ const lastModified = new Date("2026-06-07T00:00:00.000Z");
 const DUPLICATE_SLUGS = new Set(["meta-ad-lead-quality-problem-fix"]);
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
   const blogPosts = getAllPosts()
     .filter((post) => !DUPLICATE_SLUGS.has(post.slug))
     .map((post) => ({
       url: `${siteUrl}/blog/${post.slug}`,
-      lastModified: new Date(post.publishedAt),
+      lastModified: new Date(post.updatedAt || post.publishedAt),
       changeFrequency: "monthly" as const,
       priority: 0.7,
     }));
 
   return [
-    { url: `${siteUrl}/`, lastModified: now, changeFrequency: "weekly" as const, priority: 1 },
-    { url: `${siteUrl}/audit`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.95 },
-    { url: `${siteUrl}/blog`, lastModified: now, changeFrequency: "daily" as const, priority: 0.9 },
+    { url: `${siteUrl}/`, changeFrequency: "weekly" as const, priority: 1 },
+    { url: `${siteUrl}/audit`, changeFrequency: "monthly" as const, priority: 0.95 },
+    { url: `${siteUrl}/blog`, changeFrequency: "weekly" as const, priority: 0.9 },
+    ...["/ai-visibility", "/ai-visibility-pilot.html", "/ai-visibility-self-assessment.html"].map((path) => ({
+      url: `${siteUrl}${path}`, lastModified: new Date("2026-12-05T00:00:00Z"),
+      changeFrequency: "monthly" as const, priority: 0.85,
+    })),
     { url: `${siteUrl}/services/performance-marketing-lead-generation`, lastModified, changeFrequency: "monthly" as const, priority: 0.85 },
     { url: `${siteUrl}/courses`, lastModified, changeFrequency: "monthly" as const, priority: 0.85 },
     { url: `${siteUrl}/courses/meta-ads-quality-leads-webinar`, lastModified, changeFrequency: "monthly" as const, priority: 0.8 },

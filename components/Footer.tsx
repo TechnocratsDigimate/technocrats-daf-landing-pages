@@ -3,7 +3,7 @@ import { CookiePreferencesLink } from "@/components/CookiePreferencesLink";
 
 const groups = [
   { title: "Agency", links: [["Performance marketing", "/services/performance-marketing-lead-generation"], ["Social media marketing", "/services/social-media-marketing"], ["Growth audit", "/free-growth-audit"]] },
-  { title: "Learn", links: [["Learning Hub", "/blog"], ["Resources", "/resources"], ["Courses", "/courses"], ["Survival Kit", "/performance-marketing-survival-kit"]] },
+  { title: "Learn", links: [["AI Visibility", "/ai-visibility"], ["Free AI snapshot", "/ai-visibility-pilot.html"], ["Learning Hub", "/blog"], ["Resources", "/resources"], ["Courses", "/courses"], ["Survival Kit", "/performance-marketing-survival-kit"]] },
   { title: "Company", links: [["Privacy policy", "/privacy-policy"], ["Contact", "/free-growth-audit"]] }
 ];
 

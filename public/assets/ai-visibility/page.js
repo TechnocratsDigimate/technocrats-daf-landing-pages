@@ -11,6 +11,7 @@
   let pageTracked = false;
   let configPromise;
   let metaPixelId = null;
+  let ga4Id = null;
 
   try { choice = localStorage.getItem(consentKey); } catch { /* Storage is optional. */ }
   if (choice !== "accepted" && choice !== "rejected") {
@@ -42,6 +43,7 @@
     const config = await configPromise;
     if (!consented() || tagsLoaded || !/^GTM-[A-Z0-9]+$/.test(config.gtmId || "")) return;
     metaPixelId = /^\d{5,20}$/.test(config.metaPixelId || "") ? config.metaPixelId : null;
+    ga4Id = /^G-[A-Z0-9]+$/.test(config.ga4Id || "") ? config.ga4Id : null;
     window.dataLayer.push({ event: "consent_granted", pixel_id: metaPixelId,
       consent: { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" } });
     tagsLoaded = true;
@@ -172,10 +174,20 @@
     const utm = {};
     if (consented()) {
       const params = new URLSearchParams(location.search);
+      let stored = {};
+      try { stored = JSON.parse(sessionStorage.getItem("td_utm_attribution") || "{}"); } catch { /* Storage is optional. */ }
       for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]) {
-        const value = params.get(key);
+        const value = params.get(key) || stored[key];
         if (value && /^[a-zA-Z0-9 _.-]{1,100}$/.test(value)) utm[key] = value;
       }
+      if (!utm.utm_source) try {
+        const host = new URL(document.referrer).hostname.replace(/^www\./, "");
+        const ai = ["chatgpt.com", "chat.openai.com", "perplexity.ai", "gemini.google.com", "copilot.microsoft.com", "claude.ai"];
+        const search = ["google.com", "google.co.in", "google.co.uk", "bing.com", "duckduckgo.com", "search.yahoo.com"];
+        if (ai.includes(host) || search.includes(host)) {
+          utm.utm_source = host; utm.utm_medium = ai.includes(host) ? "ai_referral" : "organic";
+        }
+      } catch { /* Missing referrer is unknown, not proof of direct traffic. */ }
     }
     requestId ||= crypto.randomUUID();
     const body = {
@@ -220,6 +232,12 @@
       success.focus();
       if (result.duplicate !== true) {
         track(isDemo ? "ai_visibility_demo_request_accepted" : "ai_visibility_request_accepted");
+        // The existing container has a Google tag but no lead-event mapping.
+        // Queue one event to that destination; never initialise a second tag.
+        if (consented() && ga4Id) consentCommand("event", "generate_lead", {
+          send_to: ga4Id, enquiry_type: isDemo ? "strategy_call" : "snapshot",
+          funnel_type: "ai_visibility", page_location: location.origin + pagePath
+        });
         // Reuse only the already configured pixel loaded by the existing container.
         // No advanced matching or form values are sent.
         if (consented() && metaPixelId && typeof window.fbq === "function") {

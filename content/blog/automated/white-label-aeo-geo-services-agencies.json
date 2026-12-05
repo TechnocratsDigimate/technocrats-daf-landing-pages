@@ -1,0 +1,49 @@
+{
+  "slug": "white-label-aeo-geo-services-agencies",
+  "title": "White-label AEO and GEO services: a buying guide for US agencies",
+  "metaTitle": "White-label AEO and GEO services: a buying guide for US agencies",
+  "metaDescription": "Compare white-label AEO and GEO delivery scope, reporting, client ownership and costs before adding AI search services to your agency.",
+  "primaryQuery": "White-label AEO and GEO services: a buying guide for US agencies",
+  "searchIntent": "US agency commercial investigation",
+  "category": "AI Visibility",
+  "author": "Technocrats Digimate",
+  "datePublished": "2026-12-05",
+  "dateModified": "2026-12-05",
+  "summary": "Compare white-label AEO and GEO delivery scope, reporting, client ownership and costs before adding AI search services to your agency.",
+  "body": "## Start with a client decision, not a new acronym\n\nIf a client asks why ChatGPT recommends a competitor, your agency needs an answer it can defend. A useful white-label engagement should establish what was actually observed, identify a fixable problem and define who will implement the work. A dashboard alone does not establish any of those things.\n\nAt TDX, white-label means agency-labelled deliverables for an agreed paid scope, with transparent methodology attribution. You own the client relationship and approve communications. It does not mean guaranteed citations, an unlicensed software resale or permission to present our self-assessment as your customer result.\n\n## What AEO and GEO mean in a service agreement\n\nAEO usually describes work intended to help content answer questions clearly. GEO usually describes work intended to improve a brand's representation in generative answers. These labels overlap with technical SEO, useful content and accurate business information. Providers use them differently, so buy a written scope rather than assuming the acronym defines the deliverable.\n\n[Google's guidance for generative AI search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide) keeps established SEO practices relevant. It does not establish an official certification for an AEO or GEO agency. No provider can control which sources an independent AI system selects.\n\n## Separate assessment, implementation and monitoring\n\nAn assessment records prompts, answers and sources. Implementation changes agreed pages or technical settings. Monitoring repeats an agreed sample under comparable conditions. Combining these into one vague monthly promise makes it difficult to identify what your client is buying.\n\n- Assessment: specify the website, US buyer segment, prompt list, accessible platforms, collection conditions and missing coverage.\n- Implementation: name the pages and fixes, client approvals, required access, acceptance criteria and exclusions.\n- Monitoring: freeze the repeatable prompt panel, define the cadence and preserve previous results instead of replacing them.\n\nA provider that cannot access one platform should report it as unavailable. It should not substitute an estimated score or count the missing answer as a negative result.\n\n## Ask to inspect evidence before reselling a report\n\nRequest one complete example that connects a prompt to the actual answer and citation URLs. Ask whether brand mentions and website citations are counted separately. Check whether a competitor table counts appearances in the same sample or merely lists well-known agencies.\n\nOur [TDX self-assessment](/ai-visibility-self-assessment.html) is deliberately unflattering: zero mentions and zero website citations in six sampled answers on 5 December 2026. It is a small internal baseline, not a client success story. Exact model versions and US geolocation were not verified. This is the standard of limitation disclosure we recommend inspecting when comparing suppliers.\n\n## Agree client ownership and access boundaries\n\nYour agency should approve the public website being assessed and any proposed client contact. For a public-site snapshot, avoid sharing customer lists, passwords or private records. Implementation access is a separate decision and should use the minimum permissions needed for the agreed work.\n\nBefore buying, document who approves copy, who makes production changes, who responds to the client, whether the report may carry your branding and how raw evidence is retained. Confirm that claims in the report can be traced to observations. A polished PDF cannot replace that agreement.\n\n## TDX pricing and a practical first engagement\n\nThe [current TDX offer](/ai-visibility-pilot.html#pricing) starts with a free snapshot: one website, five buyer-intent prompts across up to two accessible platforms, an evidence summary and up to three priorities. Requests are reviewed for fit and capacity, with market and timing confirmed by email.\n\nThe $149 Diagnostic investigates an agreed scope. The $497 Implementation Sprint implements a focused, separately agreed set of fixes. Managed and multi-client services are custom quoted. Prices are USD; scope, access, timing and applicable taxes are confirmed before paid work. These are services, not a self-serve software subscription. No payment is taken on the landing page.\n\nFor an agency's first trial, start with its own website or an authorised client site. Use the findings to decide whether there is a concrete implementation task worth buying. Do not promise a retainer outcome before the baseline exists.\n\n## Your next step\n\n[Get My Free AI Visibility Snapshot](/ai-visibility-pilot.html#request). Share your website, name and business email. We will confirm fit and scope by email; a call is optional. For context, explore the [AI Visibility hub](/ai-visibility).",
+  "sources": [
+    {
+      "id": "google-ai",
+      "title": "Optimizing your website for generative AI features on Google Search",
+      "publisher": "Google Search Central",
+      "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
+    },
+    {
+      "id": "tdx-baseline",
+      "title": "TDX self-assessment: six sampled answers, 5 December 2026",
+      "publisher": "Technocrats Digimate",
+      "url": "https://technocratsdigimate.com/ai-visibility-self-assessment.html"
+    }
+  ],
+  "checklist": [],
+  "relatedContent": [
+    "/ai-visibility",
+    "/ai-visibility-pilot.html",
+    "/ai-visibility-self-assessment.html"
+  ],
+  "ctaType": "ai-visibility-snapshot",
+  "generationMethod": "Original AI-assisted draft; owner editorial approval on 5 December 2026",
+  "qualityChecks": {},
+  "publicationMode": "manual-review",
+  "monetisationEligible": false,
+  "adEligible": false,
+  "status": "approved",
+  "image": "/assets/ai-visibility/organic-guide.png",
+  "canonicalUrl": "https://technocratsdigimate.com/blog/white-label-aeo-geo-services-agencies",
+  "reviewer": "Gautam Punj",
+  "humanReview": {
+    "approved": true,
+    "date": "2026-12-05",
+    "basis": "Owner explicitly approved all three after reviewing the complete drafts in this session."
+  }
+}

@@ -19,6 +19,8 @@ type TrackingWindow = Window & {
 function initialiseDeniedConsent() {
   const trackedWindow = window as TrackingWindow;
   trackedWindow.dataLayer = trackedWindow.dataLayer || [];
+  // Google consent mode consumes command arguments, not an ordinary event object.
+  pushConsentCommand("default", "denied");
   trackedWindow.dataLayer.push({
     event: "consent_default",
     consent: {
@@ -30,8 +32,18 @@ function initialiseDeniedConsent() {
   });
 }
 
+function pushConsentCommand(command: "default" | "update", state: "denied" | "granted") {
+  const layer = (window as TrackingWindow).dataLayer || [];
+  function enqueue(...args: unknown[]) {
+    void args;
+    layer.push(arguments as unknown as Record<string, unknown>);
+  }
+  enqueue("consent", command, { analytics_storage: state, ad_storage: state, ad_user_data: state, ad_personalization: state });
+}
+
 function loadGtm() {
   if (document.getElementById("gtm-script")) return;
+  (window as TrackingWindow).dataLayer?.push({ "gtm.start": Date.now(), event: "gtm.js" });
   const script = document.createElement("script");
   script.id = "gtm-script";
   script.async = true;
@@ -69,6 +81,8 @@ export function ConsentAwareTracking() {
 
   useEffect(() => {
     if (!consentGiven) return;
+    pushConsentCommand("update", "granted");
+    captureUtmParameters();
     const trackedWindow = window as TrackingWindow;
     trackedWindow.dataLayer = trackedWindow.dataLayer || [];
     trackedWindow.dataLayer.push({
