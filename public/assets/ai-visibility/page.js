@@ -75,6 +75,59 @@
   document.querySelectorAll("[data-cta]").forEach(link => {
     link.addEventListener("click", () => track("ai_visibility_cta_click", { cta_location: link.dataset.cta }));
   });
+  function safeWebsite(value) {
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : "https://" + value);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+          !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i.test(url.hostname) ||
+          /\.(local|localhost|internal)$/i.test(url.hostname)) return null;
+      return url.origin;
+    } catch { return null; }
+  }
+  const starter = document.getElementById("hero-capture");
+  const starterWebsite = document.getElementById("hero-website");
+  if (starter && starterWebsite) {
+    starterWebsite.addEventListener("input", () => starterWebsite.setCustomValidity(""));
+    starter.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!starter.reportValidity()) return;
+      const site = safeWebsite(starterWebsite.value.trim());
+      if (!site) {
+        starterWebsite.setCustomValidity("Enter a public website, such as example.com.");
+        starterWebsite.reportValidity(); return;
+      }
+      const target = document.getElementById("website");
+      target.value = site;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("name").focus();
+      // Only prefill the contact step; no lead or conversion is sent here.
+    });
+  }
+  function renderAvailability(zone) {
+    const label = document.getElementById("availability-label");
+    const list = document.getElementById("availability-windows");
+    if (!label || !list) return;
+    try {
+      const dateFormat = new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      const timeFormat = new Intl.DateTimeFormat(undefined, { timeZone: zone, hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+      const now = new Date();
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", year: "numeric", month: "numeric", day: "numeric" }).formatToParts(now).map(p => [p.type, p.value]));
+      const start = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), 13, 30);
+      const rows = [];
+      for (let day = 0; day < 8 && rows.length < 6; day++) {
+        const from = new Date(start + day * 86400000), to = new Date(from.getTime() + 4 * 3600000);
+        if (from.getUTCDay() === 0 || to <= now) continue;
+        const item = document.createElement("li");
+        item.textContent = dateFormat.format(from) + " – " + timeFormat.format(to);
+        rows.push(item);
+      }
+      label.textContent = "Upcoming consultation windows in " + zone + ":";
+      list.replaceChildren(...rows);
+    } catch {
+      label.textContent = "Enter a valid timezone to see local dates. Base hours: Mon–Sat, 7–11 PM IST (UTC+5:30).";
+      list.replaceChildren();
+    }
+  }
   function bindForm(isDemo) {
   const form = document.getElementById(isDemo ? "demo-form" : "snapshot-form");
   if (!form) return;
@@ -82,10 +135,11 @@
   const status = document.getElementById(isDemo ? "demo-form-status" : "form-status");
   const originalLabel = submit.textContent;
   let started = false, submitting = false, requestId = null;
-  const timezone = document.getElementById(isDemo ? "demo-timezone" : "timezone");
+  const timezone = isDemo ? document.getElementById("demo-timezone") : null;
   if (timezone) {
     try { timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Visitor can enter it. */ }
-    timezone.addEventListener("input", () => timezone.setCustomValidity(""));
+    renderAvailability(timezone.value);
+    timezone.addEventListener("input", () => { timezone.setCustomValidity(""); renderAvailability(timezone.value.trim()); });
   }
   form.addEventListener("input", () => {
     // An edited request is a new request; an unchanged retry retains its ID.
@@ -97,14 +151,6 @@
   });
   const website = document.getElementById(isDemo ? "demo-website" : "website");
   website.addEventListener("input", () => website.setCustomValidity(""));
-  function safeWebsite(value) {
-    try {
-      const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : "https://" + value);
-      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
-          !url.hostname.includes(".") || url.hostname === "localhost" || /^[\d.]+$/.test(url.hostname)) return null;
-      return url.origin; // Discard potentially private paths, query values and fragments.
-    } catch { return null; }
-  }
   submit.disabled = false;
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -116,7 +162,7 @@
       website.reportValidity();
       return;
     }
-    try {
+    if (isDemo) try {
       if (!String(fields.get("timezone") || "").trim()) throw new Error("missing");
       new Intl.DateTimeFormat("en", { timeZone: String(fields.get("timezone")).trim() });
     } catch {
@@ -139,10 +185,12 @@
       answers: {
         name: String(fields.get("name") || "").trim(),
         email: String(fields.get("email") || "").trim(),
-        website: site, businessType: String(fields.get("businessType") || ""),
+        website: site,
+        ...(isDemo ? { businessType: String(fields.get("businessType") || ""),
         preferredTime: String(fields.get("preferredTime") || "").trim(),
         timezone: String(fields.get("timezone") || "").trim(),
-        phone: String(fields.get("phone") || "").trim(), companyFax: String(fields.get("companyFax") || "")
+        phone: String(fields.get("phone") || "").trim() } : {}),
+        companyFax: String(fields.get("companyFax") || "")
       }
     };
     submitting = true;

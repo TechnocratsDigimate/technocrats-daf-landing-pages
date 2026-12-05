@@ -69,10 +69,11 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   if (body.contactConsent !== true || body.consentStatus !== consentStatus ||
       body.niche !== "ai_visibility" || !["ai_visibility_snapshot", "ai_visibility_demo"].includes(String(body.formType)) ||
       !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !website ||
-      (answers.businessType !== undefined && (preferredTime.length < 3 || !validTimezone)) ||
       (isDemo && (preferredTime.length < 3 || !validTimezone)) ||
+      (!isDemo && ((timezone !== "" && !validTimezone) || (preferredTime !== "" && preferredTime.length < 3))) ||
       (answers.phone !== undefined && answers.phone !== "" && (!phone || !/^[+()\d .-]{7,32}$/.test(phone))) ||
-      !roles.has(role) || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
+      ((isDemo || answers.businessType !== undefined || answers.role !== undefined) && !roles.has(role)) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
       (answers.companyFax !== undefined && answers.companyFax !== "")) {
     return json({ ok: false, message: "Check the required details and consent." }, 400);
   }

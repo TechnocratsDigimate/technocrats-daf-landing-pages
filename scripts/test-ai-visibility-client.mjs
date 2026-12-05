@@ -7,14 +7,16 @@ import { test } from "node:test";
 // The real client script in a minimal DOM harness. Complements, not replaces,
 // the real browser layout/form checks. No vendor requests or real lead writes.
 const code = readFileSync(new URL("../public/assets/ai-visibility/page.js", import.meta.url), "utf8");
-function harness({ consent = null, duplicate = false, reject = false, pixel = false } = {}) {
+function harness({ consent = null, duplicate = false, reject = false, pixel = false, now } = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      hidden: id === "success-panel", listeners: {}, dataset: {}, textContent: "",
+      hidden: id === "success-panel", listeners: {}, dataset: {}, textContent: "", value: "", children: [],
       addEventListener(type, listener) { this.listeners[type] = listener; },
       focus() {}, setAttribute() {}, removeAttribute() {}, setCustomValidity() {},
       reportValidity() { return true; }, querySelector() { return element("reject"); }
+      ,replaceChildren(...children) { this.children = children; }
+      ,dispatchEvent(event) { this.listeners[event.type]?.(event); }
     });
     return elements.get(id);
   }
@@ -30,6 +32,7 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
     timezone: "America/New_York", companyFax: "", contactConsent: "on"
   }));
   const context = {
+    ...(now ? { Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } } } : {}),
     document: {
       cookie: "",
       getElementById: element,
@@ -39,7 +42,7 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
     },
     localStorage: { getItem: () => consent, setItem: (_key, value) => { consent = value; } },
     window: pixel ? { fbq: (...args) => pixelCalls.push(args) } : {}, location: { protocol: "https:", search: "?utm_source=qa&utm_campaign=do-not-send@email.com", reload() { context.reloaded = true; } },
-    URL, URLSearchParams, AbortController, crypto: { randomUUID },
+    URL, URLSearchParams, AbortController, Event, crypto: { randomUUID },
     setTimeout, clearTimeout,
     FormData: class { get(key) { return values.get(key); } },
     fetch: async (url, init) => {
@@ -68,6 +71,35 @@ test("no optional request, event or script before consent or after rejection", a
   assert.equal(h.events().length, 0);
   assert.deepEqual(h.calls[0].body.utm, {});
   assert.equal(h.element("success-panel").hidden, false);
+});
+
+test("hero URL step prefills contacts without sending a lead or conversion", async () => {
+  const h = harness();
+  h.element("hero-website").value = "example.com/private?secret=yes";
+  h.element("hero-capture").listeners.submit({ preventDefault() {} });
+  assert.equal(h.element("website").value,"https://example.com");
+  assert.equal(h.calls.length,0);
+  for (const key of ["businessType", "preferredTime", "timezone", "phone"]) h.values.delete(key);
+  await h.submit();
+  const data = h.calls[0].body.answers;
+  assert.equal(data.businessType,undefined);
+  assert.equal(data.timezone,undefined);
+  assert.equal(h.element("success-panel").hidden,false);
+});
+
+test("consultation dates convert to local time across DST and the date line", () => {
+  const h = harness({now:"2026-03-07T10:00:00Z"});
+  const zone=h.element("demo-timezone");
+  zone.value="America/New_York"; zone.listeners.input();
+  const rows=h.element("availability-windows").children.map(x=>x.textContent);
+  assert.match(rows[0],/8:30.*12:30.*(?:EST|GMT-5)/);
+  assert.match(rows[1],/9:30.*1:30.*(?:EDT|GMT-4)/);
+  assert.equal(rows.length,6);
+  zone.value="Australia/Sydney"; zone.listeners.input();
+  assert.match(h.element("availability-windows").children[0].textContent,/(?:Mar 8|8 Mar)/);
+  zone.value="Invalid/Timezone"; zone.listeners.input();
+  assert.equal(h.element("availability-windows").children.length,0);
+  assert.match(h.element("availability-label").textContent,/valid timezone/);
 });
 
 test("strategy enquiry and configured Meta Lead fire only after consented acceptance", async () => {
