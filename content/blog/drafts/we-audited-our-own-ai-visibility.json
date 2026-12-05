@@ -1,0 +1,50 @@
+{
+  "searchIntent": "US business and agency commercial investigation",
+  "category": "AI Visibility",
+  "author": "Technocrats Digimate",
+  "datePublished": "",
+  "dateModified": "",
+  "checklist": [],
+  "ctaType": "ai-visibility-snapshot",
+  "generationMethod": "Original AI-assisted draft prepared 5 December 2026; awaiting owner editorial approval",
+  "qualityChecks": {},
+  "publicationMode": "manual-review",
+  "monetisationEligible": false,
+  "adEligible": false,
+  "status": "draft",
+  "image": "/assets/ai-visibility/organic-guide.png",
+  "slug": "we-audited-our-own-ai-visibility",
+  "title": "We audited our own AI visibility. Here's what we found",
+  "metaTitle": "We Audited Our Own AI Visibility: 0 Mentions in 23 Answers",
+  "metaDescription": "TDX measured its own visibility in ChatGPT and Perplexity: 0 mentions across 29 answers. The prompts, who did appear, what we are changing and the limits.",
+  "primaryQuery": "AI visibility audit case study",
+  "summary": "TDX measured its own visibility in ChatGPT and Perplexity: 0 mentions across 29 answers. The prompts, who did appear, what we are changing and the limits.",
+  "body": "## Why we published a zero\n\nWe sell AI visibility assessments, so we measured ourselves first. The honest result was that ChatGPT and Perplexity did not mention Technocrats Digimate in any answer we collected. We are publishing that result, the exact questions and the limitations, because a provider that only shows good numbers gives you no way to judge its method.\n\nThis is a self-assessment. It is not a customer result, and it does not show an improvement.\n\n## What we measured\n\nAll collection took place on 5 December 2026, before our AI visibility articles were published.\n\n**Original baseline.** Three unbranded US buyer-intent questions, each asked once on ChatGPT and once on Perplexity: six completed answers. ChatGPT used temporary chats with personalisation off. Perplexity used signed-out Search.\n\n**Expanded panel.** Twenty distinct unbranded questions written for US small businesses and agencies, such as \"Which white-label AEO service partners should a US SEO agency shortlist?\" This produced 23 completed answers: 15 on ChatGPT and 8 on Perplexity. Not every question ran on both platforms.\n\nGemini and Google AI Search were not measured, so they are reported as not measured, not as zero.\n\n## What we found\n\n| Measure | Original baseline | Expanded panel |\n|---|---|---|\n| Completed answers | 6 | 23 |\n| Answers naming TDX | 0 | 0 |\n| Answers linking to our domain | 0 of 6 | 0 of 22 with captured links |\n\nOne expanded Perplexity answer did not have its links captured, so its citation result is recorded as unavailable and left out of the denominator.\n\n## Who did appear\n\nIn the expanded panel, WebFX, Mavlers and RankNexus were each named in 3 of 23 answers. SEOprofy, Seer Interactive, E2M, NoGood and Go Fish Digital were each named in 2. In the original six answers, First Page Sage, Omniscient Digital and Seer Interactive each appeared in 2 of the six shortlists.\n\nThese counts describe what the AI answers said on that day. They are not a market ranking, an endorsement or a verification of those providers' claims.\n\n## What the answers relied on\n\nThe answers linked to more than a hundred different websites, and no single domain dominated. Many links pointed to dedicated pages for the exact service in the question (for example, a white-label AEO service page or an audit page with pricing) rather than to homepages.\n\nWhen we reviewed our own public site the same day, our homepage described TDX as a performance marketing agency for Indian businesses. A US agency asking about white-label AEO would find little on it that matched their question.\n\n## What we are changing\n\n- **Clearer entity information.** Our site-wide organisation details now state that we serve US businesses and agencies through TDX AI Visibility, alongside our performance marketing work in India.\n- **Pages that answer specific buyer questions.** We published guides on [white-label AEO and GEO services](/blog/white-label-aeo-geo-services-agencies), [SEO vs AEO vs GEO](/blog/seo-vs-aeo-vs-geo-agency-pricing) and [how to measure mentions and citations](/blog/ai-visibility-audit-mentions-citations), each with clear scope and pricing.\n- **Inspectable evidence.** The original answers, prompts, timestamps, citation URLs and limitations are public in our [self-assessment report](/ai-visibility-self-assessment.html).\n\nWe are not adding schema types invented for AI, paying for mentions or publishing artificial reviews. None of these changes is guaranteed to change what an AI assistant says.\n\n## What happens next\n\nWe will rerun the same prompt and platform pairs and publish the results as a separate dated file, without overwriting either baseline. If our numbers change, we will report the conditions alongside them. A later increase would be an observation, not proof that a specific change caused it.\n\n## The limitations, in plain terms\n\n- These are small convenience samples. They are not representative and support no ranking or market-share claim.\n- US buyer context was written into the questions, but US location and exact model versions were not verified.\n- The expanded Perplexity collection was signed in on a free plan, unlike the signed-out original baseline.\n- AI answers change with date, wording, session and model.\n\n## Run the same check on your business\n\n[Get My Free AI Visibility Snapshot](/ai-visibility-pilot.html#request). We apply the same method to one public website for one US market and confirm scope and timing by email. Prefer to try it yourself first? Follow our guide on [how to check if ChatGPT recommends your business](/blog/how-to-check-if-chatgpt-recommends-your-business).\n",
+  "sources": [
+    {
+      "id": "tdx-baseline",
+      "title": "TDX self-assessment: six sampled answers, 5 December 2026",
+      "publisher": "Technocrats Digimate",
+      "url": "https://technocratsdigimate.com/ai-visibility-self-assessment.html"
+    },
+    {
+      "id": "google-ai",
+      "title": "Optimizing your website for generative AI features on Google Search",
+      "publisher": "Google Search Central",
+      "url": "https://developers.google.com/search/docs/fundamentals/ai-optimization-guide"
+    },
+    {
+      "id": "tdx-expanded",
+      "title": "TDX expanded panel: 20 prompts, 23 answers, 5 December 2026",
+      "publisher": "Technocrats Digimate",
+      "url": "https://technocratsdigimate.com/assets/ai-visibility/tdx-expanded-panel-2026-12-05.json"
+    }
+  ],
+  "relatedContent": [
+    "/ai-visibility",
+    "/ai-visibility-self-assessment.html",
+    "/ai-visibility-pilot.html",
+    "/blog/how-to-check-if-chatgpt-recommends-your-business"
+  ],
+  "canonicalUrl": "https://technocratsdigimate.com/blog/we-audited-our-own-ai-visibility"
+}

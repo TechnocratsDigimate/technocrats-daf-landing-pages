@@ -24,22 +24,18 @@ export default function HomePage() {
   const jsonLd = [
     {
       "@context": "https://schema.org",
-      "@type": "Organization",
-      name: "Technocrats Digimate Pvt Ltd",
-      url: "https://technocratsdigimate.com",
-      logo: "https://technocratsdigimate.com/assets/brand/logo-white.svg",
-      sameAs: []
-    },
-    {
-      "@context": "https://schema.org",
       "@type": "WebSite",
+      "@id": "https://technocratsdigimate.com/#website",
       name: "Technocrats Digimate",
-      url: "https://technocratsdigimate.com"
+      url: "https://technocratsdigimate.com",
+      publisher: { "@id": "https://technocratsdigimate.com/#organization" }
     },
     {
       "@context": "https://schema.org",
-      "@type": "ProfessionalService",
-      name: "Technocrats Digimate Pvt Ltd",
+      "@type": "Service",
+      "@id": "https://technocratsdigimate.com/#performance-marketing-service",
+      name: "Performance marketing and lead generation",
+      provider: { "@id": "https://technocratsdigimate.com/#organization" },
       url: "https://technocratsdigimate.com",
       serviceType: [
         "Performance marketing",
