@@ -18,6 +18,7 @@ type StructuredArticle = {
   category: string;
   author: string;
   reviewer?: string;
+  humanReview?: { approved?: boolean; date?: string };
   datePublished: string;
   dateModified: string;
   summary: string;
@@ -49,6 +50,7 @@ export type AutomatedBlogPost = {
   content: string;
   author: string;
   reviewer?: string;
+  reviewedOn?: string;
   sources: StructuredSource[];
   primaryQuery: string;
   searchIntent: string;
@@ -98,6 +100,7 @@ export function getAutomatedPosts(): AutomatedBlogPost[] {
       content: article.body,
       author: article.author,
       reviewer: article.reviewer,
+      reviewedOn: article.humanReview?.approved ? article.humanReview.date : undefined,
       sources: article.sources,
       primaryQuery: article.primaryQuery,
       searchIntent: article.searchIntent,
