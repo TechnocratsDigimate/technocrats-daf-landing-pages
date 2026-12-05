@@ -1,89 +1,75 @@
-# STEAL-001 agency snapshot page
+# STEAL-001 landing page release
 
-Status checked 5 December 2026 (IST). Implemented and locally tested; not deployed or commercially validated.
+Updated 5 December 2026 (IST). Local evidence and live integration evidence are distinct.
 
-## Change
+## Implementation
 
-The existing public /ai-visibility-pilot.html now leads with a free AI visibility snapshot for US agency owners. It uses the existing TDX brand artwork in monochrome, Deep Ink #040E18, Signal Red #F02D2B, white and Mist Grey. The paid $497 USD pilot remains an optional next step.
+The existing /ai-visibility-pilot.html retains its standalone architecture, /api/leads endpoint and server-only LEAD_WEBHOOK_URL. The approved light purple/coral SaaS design includes floating intelligence cards, responsive navigation, keyboard-operable sample tabs, platform availability states, methodology, business and white-label agency use cases, FAQ, terms and privacy links.
 
-The page includes an explicitly illustrative report preview, five-prompt / up-to-two-platform sample scope, evidence and coverage methodology, agency ownership and white-label terms, five required qualification fields, required contact consent, optional tracking consent, email fallback and FAQs. No testimonials, client logos, measured results or revenue promises were added. The free offer's delivery timing and capacity are confirmed by email, not guaranteed on-page.
+All product figures and response excerpts are labelled illustrative. No fictional customers, testimonials or growth claims. Axiforma is used only when installed locally; the fallback is Avenir Next / Segoe UI / system sans. No font purchase or external font download.
 
-The existing standalone public-page architecture is retained. No framework, package, service subscription or ad spend was added. The existing lead endpoint and server-only webhook configuration are reused. Protected real-estate and study-abroad pages and shared tracking/components are unchanged.
+Pricing: free snapshot, $149 diagnostic, $497 implementation sprint and custom managed services, in USD. Paid scope is agreed before payment. No payment is collected here.
 
-## Lead routing
+Calendly is not a dependency. No further event creation or upgrade is attempted. The strategy CTA opens the integrated form. Appointments are manually confirmed by email with a Google Meet link, subject to calendar availability; the form never creates a booking. Preferred operator hours are Monday–Saturday, 7–11 PM IST.
 
-POST /api/leads dispatches only the snapshot niche, form type or page to lib/ai-visibility-lead.ts. Other funnels retain their existing handler.
+## Both conversion journeys
 
-The isolated flow:
+| Journey | formType | enquiryType | consentStatus |
+| --- | --- | --- | --- |
+| Free snapshot | ai_visibility_snapshot | free_snapshot | snapshot_request_consent_v1 |
+| Free strategy call | ai_visibility_demo | strategy_call | demo_request_consent_v1 |
 
-- Requires valid name, email, public website, market, allowed role, UUID request reference and explicit snapshot_request_consent_v1.
-- Keeps the existing flattened fields and answers / allQuestionnaireAnswers webhook shape.
-- Strips website paths, credentials, query strings and fragments; does not fetch the submitted website.
-- Includes a honeypot, origin checks compatible with the named production proxy and best-effort process-local rate limiting.
-- Calls only LEAD_WEBHOOK_URL; does not make the legacy direct HubSpot/Meta calls for snapshot requests.
-- Uses a 10-second upstream timeout. A 2xx response must also contain JSON { "ok": true } before success.
-- Returns a request reference, honors upstream duplicate: true, and never counts duplicate/rejected/failed acknowledgements as conversions.
-- Keeps the reference on an unchanged browser retry. Edits create a new reference.
+Both collect name, business email, public website, business type, preferred meeting time and timezone. Snapshot phone is optional. Snapshot visitors can enter “email only”; a call is not required. Visitors can edit the browser-detected IANA timezone. It is validated on client and server, retained without guessing date conversions, and used for manual scheduling.
 
-Required existing server configuration: LEAD_WEBHOOK_URL; NOTIFICATION_EMAIL and LEAD_GOOGLE_SHEET_URL are forwarded when configured. Their values are never returned to the browser or logged by the new handler.
+The receiver receives enquiry type, time and timezone as top-level fields and in answers / allQuestionnaireAnswers. Existing flattened lead columns remain. Legacy snapshot role/market submissions remain compatible.
 
-**Acceptance is not downstream delivery:** the reference is an acknowledgement correlation ID, not proof of inbox receipt. The live receiver must support the email-only request, ai_visibility niche, explicit acknowledgement and request-ID deduplication. No verified claim is made about its current behavior. Dedupe persistence belongs to that receiver; the page does not introduce a database. Rate limiting is bounded and process-local, not a durable/global abuse control.
+Validation includes required contact consent, allowed business type, valid email/public website, timezone, bounded lengths, optional phone validation, honeypot, origin check and process-local rate limiting. Website paths, queries and credentials are not forwarded; the website is not fetched.
+
+The browser retains a UUID across unchanged retries and prevents simultaneous submissions. The server rejects in-flight duplicates and mismatched reuse, and returns duplicate acknowledgement for accepted references for ten minutes. This bounded cache is process-local: the receiver must deduplicate requestId durably across restarts/instances and uncertain network responses.
+
+Only a successful HTTP response with JSON {"ok":true} is accepted. Missing configuration, HTML login pages, rejection, timeout and network errors never show success. Details remain after failure. The success reference is an acceptance correlation ID, not proof of downstream email delivery.
+
+The handler calls only the configured webhook. It does not invoke legacy direct Meta/HubSpot calls. No webhook, inbox destination or operator credential is returned to the browser. Protected funnels, shared tracking components and audit-engine/operator code are unchanged.
 
 ## Tracking
 
-Uses the existing td_tracking_consent preference and GTM infrastructure, without changing lib/tracking.ts. This static page does not inherit the React layout's loaders.
+Optional tracking is denied by default and separate from request consent. The page shares td_tracking_consent. No optional script or behavioral event fires without acceptance. Withdrawing acceptance reloads to unload vendor scripts.
 
-Before acceptance / after rejection: no optional vendor script, no behavioral event, no persistent UTM storage and no Meta server-side event from this flow. Submitted contact details are sent only when the visitor submits the consented request.
+/api/ai-visibility/config returns only validated public NEXT_PUBLIC_GTM_ID and NEXT_PUBLIC_META_PIXEL_ID; unset values return null. No fallback or invented production ID is added. The existing container receives consent_granted and its existing pixel_id contract.
 
-After acceptance, /api/ai-visibility/config exposes only a valid public NEXT_PUBLIC_GTM_ID. The configured container loads once. A missing ID leaves local events available but does not load a container. Unlike legacy components, this page does not silently use a fallback ID.
+Events: ai_visibility_page_view; ai_visibility_cta_click; ai_visibility_form_start / ai_visibility_demo_form_start; ai_visibility_request_accepted / ai_visibility_demo_request_accepted; ai_visibility_form_error / ai_visibility_demo_form_error.
 
-| Event | Meaning |
-| --- | --- |
-| ai_visibility_page_view | Page viewed with optional consent |
-| ai_visibility_cta_click | CTA clicked; fixed cta_location only |
-| ai_visibility_form_start | First form input; no values |
-| ai_visibility_request_accepted | Non-duplicate positive receiver acknowledgement |
-| ai_visibility_form_error | Submission failure; generic failure category |
+After a consented, non-duplicate acknowledgement, an already loaded configured Meta pixel receives trackSingle, its public pixel ID, and standard Lead with a fixed enquiry description. No name, email, website, phone, meeting time, timezone, request reference or raw query is sent to these events. The page does not install a second pixel loader. If GTM has not loaded the pixel, there is no direct Lead call; live verification is required.
 
-All include only the fixed page path and funnel type, plus fixed event metadata. No name, email, website, market, request reference or raw URL enters these events. Consented campaign parameters are allowlisted for the lead payload; query values resembling email addresses are rejected. Changing acceptance to rejection saves the choice and reloads to unload vendor scripts.
+GTM must map accepted events to existing GA4 / Google Ads destinations where configured. Inspect for duplicate automatic form tracking before container changes. Do not also fire a GTM Meta Lead tag for these events if the direct configured pixel path is active. No container change or paid ad was made.
 
-The GTM container still requires event-to-destination mapping and a live DebugView/realtime check. Configure one conversion tag for ai_visibility_request_accepted, not CTA clicks or form-start events. Inspect the container for overlapping automatic form/page tracking before publishing changes. No GTM/GA4/Meta configuration was changed or verified in this task.
+## Local verification
 
-## Verification completed
+- Repository lint, type checking, 20 policy tests and SEO checks passed.
+- Production build with inherited Hostinger Webpack fix is checked before release.
+- Sixteen focused tests pass: eleven real server-handler tests with injected transport and five real-client-script tests with minimal DOM / mocked vendor function. This is not a live Meta test.
+- Existing gRPC / Firebase local compatibility smoke passed.
+- Production dependency audit returned zero known vulnerabilities.
+- Browser tested at 320, 390, 768 and 1440 CSS pixels; no horizontal document overflow.
+- All internal anchors resolve; inputs have labels; consent is required; visible focus and reduced-motion styles exist. Sample tabs support arrows/Home/End; unavailable data is not shown as zero. Mobile menu, source disclosure and FAQ work.
+- Browser success through built Next.js API to a LOCAL MOCK receiver:
+  - Snapshot: 8f33c1ba-bf5d-4ecf-bf66-04dfc00b44e3, free_snapshot, America/New_York, email only.
+  - Strategy: 3963d0fc-3617-4eed-bd5c-8da17e816efb, strategy_call, America/Los_Angeles, Tuesday 10 AM.
+- Both references and enquiry/timezone fields matched receiver records. No real appointment or email was created by local tests.
+- Page HTML, CSS and JS total approximately 80 KB uncompressed / 23 KB gzip. No external imagery, font download, new library or framework runtime on this standalone page before optional tracking. This is an asset-budget check, not a Lighthouse/Core Web Vitals score.
 
-- Repository lint and TypeScript checks passed.
-- Existing 20 policy tests and SEO checks passed.
-- Production build passed: 79 app pages generated. The standalone public HTML is served separately from that route count.
-- Existing local gRPC/Firebase security compatibility smoke passed; no cloud integration was tested.
-- Thirteen new tests passed: nine real-handler tests with injected transport and four real-client-script tests with a mocked DOM. CI runs both files.
-- In-app browser checked the actual page at 320, 390, 768 and 1440 CSS-pixel widths; no horizontal overflow observed.
-- Inspected desktop/full-page and mobile rendering; CTA navigation, FAQ expansion and required contact-consent validation worked.
-- Browser submission through the built Next.js API reached a **local-only mock receiver**. The success reference matched the received record: c4840e1f-fff0-4116-baed-128dc0eaafc7. Role, website, niche and consent arrived correctly.
-- Browser failure showed no success state. After rejecting optional cookies, no third-party script was present.
-- Tests cover missing configuration, invalid fields/consent, private URL stripping, cross-origin/proxy behavior, upstream HTTP errors, HTTP-200 HTML, {ok:false}, duplicates, timeout, rate limiting, retry IDs, tracking consent and absence of form values from analytics events.
-- Protected-page diff is empty. Dependency manifest/lockfile unchanged from merged PR #8.
+Reproduce with npm run quality, node scripts/security-smoke.mjs, and node --test scripts/test-ai-visibility.mjs scripts/test-ai-visibility-client.mjs.
 
-Reproduce with npm ci, npm run quality, node scripts/security-smoke.mjs, and node --test scripts/test-ai-visibility.mjs scripts/test-ai-visibility-client.mjs.
+## Release and live verification
 
-The first restricted Windows build could not start a Next.js child process. Rerunning with local process access passed. Existing React 18 and middleware deprecation warnings remain.
+Inherited PR #10 fixes the Hostinger GLIBC/SWC/Turbopack issue using Webpack. Preserve that change and PR #8 security remediation. Existing integration deploys main; no hosting service, DNS or payment setting is changed.
 
-## Public status and release blockers
+Before declaring launch verified:
 
-Read-only public checks on 5 December 2026:
+1. Pass the latest PR gate and merge the exact tested head.
+2. Verify public HTML and three assets return 200 and match release content. Merge or old-page HTTP 200 is insufficient.
+3. Submit labelled internal tests through both live forms. Match references in actual lead destination and inbox; verify enquiry/timezone fields and retry deduplication. Exclude tests from commercial reporting.
+4. Check public tracking configuration, consent and actual Meta Lead delivery. Mock vendor queue calls do not prove Events Manager receipt.
+5. Keep private operator access separate. This page adds no operator login, engine access or credential disclosure. Existing private operator authentication is outside this repository and has not been independently audited.
 
-- https://technocratsdigimate.com/ai-visibility-pilot.html: **404**.
-- https://technocratsdigimate.com/privacy-policy: **200**.
-- https://technocratsdigimate.com/api/leads: **405** on GET (expected method response; not a routing test).
-- PR #7 and security remediation PR #8 are merged. Merge alone does not prove Hostinger published the page.
-
-No production change, real lead submission, live email, payment, paid tool, or advertisement was initiated. The deployment failure's current root cause was not established from the repository/public responses.
-
-Before declaring acquisition-ready:
-
-1. Review the draft, pass the repository gate and authorize release through the existing Hostinger deployment path. Inspect build logs and confirm the exact page and both new assets return 200.
-2. Confirm existing webhook configuration and destination ownership without exposing secrets. Verify the receiver accepts no-phone/email-only snapshot requests and preserves the qualification fields. It must return explicit {ok:true} only after accepting the record.
-3. Submit one clearly labeled internal production test; find its reference in the actual lead sheet/CRM and intended notification inbox. Retry the same reference to confirm deduplication. Do not count this as a customer lead.
-4. Verify NEXT_PUBLIC_GTM_ID, consent behavior, event mapping and conversion receipt in the real analytics destination. No ad spend is needed.
-5. Confirm fulfillment capacity for the proposed free scope. Conversion uplift remains unproven until qualified traffic and accepted leads are measured.
-
-Rollback after an authorized release: revert the focused landing-page/API/config/test changes through the normal repository gate. Preserve PR #8 dependency remediation. No hosting, DNS, payment or legacy funnel settings require reversal.
+Rollback: revert focused landing-page/API/config changes through normal checks. Retain hosting/security fixes, protected funnels and existing receiver records.
