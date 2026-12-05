@@ -34,4 +34,16 @@ Recommendations are based on these answers and a fresh public homepage review: c
 - The existing notification mailbox was searched in Inbox and Junk; earlier labelled live test notifications were absent. Production receiver email configuration/execution logs are not available through the connected tools. This does not prove the receiver sent mail.
 - Meta Events Manager receipt remains a separate live access check. Client tests and pixel script loading alone do not prove Meta received Lead.
 
-Append live deployment, receipt, attribution and screenshot evidence after release. Process-local duplicate protection still does not guarantee deduplication across restarts, multiple instances or uncertain upstream responses.
+## Live release evidence
+
+PR #16 merged as `74820c1d1fd105c6a6480b774a17a0742d1da45a`. The public landing page, report, evidence JSON and four static assets returned HTTP 200 and matched the tested local contents. The public config and privacy policy also returned 200.
+
+Live browser snapshot `7293da82-6486-42f5-8612-75a4420b044f` and strategy `84017f05-513c-4780-9255-af0aae4e6f63` reached Sheet1 rows 19–20 with the expected enquiry types, consent and `qa / acceptance / steal001_final` attribution. The snapshot stored no business type, phone, timezone or meeting preference. Replaying its exact request returned HTTP 200 with `duplicate:true`.
+
+The deployed page was checked at widths 320, 390, 768 and 1440 without document overflow; form controls had labels and internal anchor destinations existed. The 390 × 844 hero displayed its URL field and primary CTA above the fold. Browser error/warning logs were empty. Strategy times converted to 08:30–12:30 EST for America/New_York. The report rendered at desktop/mobile sizes with six expandable evidence records.
+
+Existing Meta pixel 357870675925394, GTM and GA4 scripts loaded after optional tracking consent. Events Manager receipt remains unverified because Facebook requires the owner's device/passkey confirmation. This is separate from passing mocked conversion tests and script-loading checks.
+
+The missing receiver notification behavior was subsequently fixed, authorized and deployed using the same Apps Script receiver. Both automatic emails were received in the configured business Inbox and matched sheet rows 23–24. See `integrations/apps-script/README.md` for source preservation, exact references and operating limits. The public-writer folder permission was removed with explicit owner approval and delivery was retested afterwards.
+
+Process-local lead duplicate protection still does not guarantee deduplication across restarts, multiple instances or uncertain upstream responses. The new mail helper prevents same-day duplicate notification IDs, but does not make sheet append operations idempotent. No paid service or ad was used.
