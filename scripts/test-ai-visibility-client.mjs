@@ -7,7 +7,8 @@ import { test } from "node:test";
 // The real client script in a minimal DOM harness. Complements, not replaces,
 // the real browser layout/form checks. No vendor requests or real lead writes.
 const code = readFileSync(new URL("../public/assets/ai-visibility/page.js", import.meta.url), "utf8");
-function harness({ consent = null, duplicate = false, reject = false, pixel = false, now } = {}) {
+const gaLeads = h => h.context.window.dataLayer.filter(item => item[0] === "event" && item[1] === "generate_lead");
+function harness({ consent = null, duplicate = false, reject = false, pixel = false, now, referrer = "", stored = {}, query = "?utm_source=qa&utm_campaign=do-not-send@email.com" } = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -34,6 +35,7 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
   const context = {
     ...(now ? { Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } } } : {}),
     document: {
+      referrer,
       cookie: "",
       getElementById: element,
       querySelectorAll: selector => selector === "[data-consent]" ? [element("accept"), element("reject")] : [element("cta")],
@@ -41,13 +43,14 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
       head: { appendChild: script => scripts.push(script) }
     },
     localStorage: { getItem: () => consent, setItem: (_key, value) => { consent = value; } },
-    window: pixel ? { fbq: (...args) => pixelCalls.push(args) } : {}, location: { protocol: "https:", search: "?utm_source=qa&utm_campaign=do-not-send@email.com", reload() { context.reloaded = true; } },
+    sessionStorage: { getItem: () => JSON.stringify(stored) },
+    window: pixel ? { fbq: (...args) => pixelCalls.push(args) } : {}, location: { protocol: "https:", origin: "https://technocratsdigimate.com", search: query, reload() { context.reloaded = true; } },
     URL, URLSearchParams, AbortController, Event, crypto: { randomUUID },
     setTimeout, clearTimeout,
     FormData: class { get(key) { return values.get(key); } },
     fetch: async (url, init) => {
       calls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
-      if (url.includes("/config")) return Response.json({ gtmId: "GTM-TEST", metaPixelId: pixel ? "1234567890" : null });
+      if (url.includes("/config")) return Response.json({ gtmId: "GTM-TEST", metaPixelId: pixel ? "1234567890" : null, ga4Id: "G-TEST" });
       const body = JSON.parse(init.body);
       return reject ? Response.json({ ok: false }, { status: 502 }) :
         Response.json({ ok: true, duplicate, requestId: body.requestId });
@@ -166,4 +169,38 @@ test("unchanged retries retain a reference, edited requests get a new reference"
   h.element("snapshot-form").listeners.input();
   await h.submit();
   assert.notEqual(h.calls[1].body.requestId, h.calls[2].body.requestId);
+});
+
+test("GA4 receives one PII-free command for each accepted journey, without another tag", async () => {
+  for (const demo of [false, true]) {
+    const h = harness({ consent: "accepted" }); await h.settle(); await h.submit(demo);
+    assert.equal(gaLeads(h).length, 1);
+    assert.equal(gaLeads(h)[0][2].enquiry_type, demo ? "strategy_call" : "snapshot");
+    assert.equal(gaLeads(h)[0][2].send_to, "G-TEST");
+    assert.equal(h.scripts.length, 1);
+    assert.doesNotMatch(JSON.stringify(gaLeads(h)), /Synthetic|qa@example|requestId|preferredTime/);
+  }
+});
+
+test("GA4 suppresses denied, duplicate and failed requests", async () => {
+  for (const options of [{}, {consent:"rejected"}, {consent:"accepted",duplicate:true}, {consent:"accepted",reject:true}]) {
+    const h=harness(options); await h.settle(); await h.submit(); assert.equal(gaLeads(h).length,0);
+  }
+});
+
+test("consented organic and AI referrals retain only recognised hostnames", async () => {
+  for (const [referrer,source,medium] of [["https://www.google.com/search?q=private","google.com","organic"],["https://chatgpt.com/c/private?email=hidden","chatgpt.com","ai_referral"]]) {
+    const h=harness({consent:"accepted",query:"",referrer}); await h.settle(); await h.submit();
+    const utm=h.calls.find(c=>c.url==="/api/leads").body.utm;
+    assert.equal(utm.utm_source,source); assert.equal(utm.utm_medium,medium);
+    assert.doesNotMatch(JSON.stringify(utm),/private|hidden/);
+  }
+});
+
+test("article-to-form attribution survives internal navigation; unknown and denied sources stay unknown", async () => {
+  const h=harness({consent:"accepted",query:"",referrer:"https://technocratsdigimate.com/blog/article",stored:{utm_source:"perplexity.ai",utm_medium:"ai_referral"}});
+  await h.settle(); await h.submit(); assert.equal(h.calls.find(c=>c.url==="/api/leads").body.utm.utm_source,"perplexity.ai");
+  for (const options of [{consent:"accepted",referrer:"https://chatgpt.com.evil.test/private"},{consent:"rejected",referrer:"https://google.com/search"}]) {
+    const x=harness({...options,query:""}); await x.settle(); await x.submit(); assert.deepEqual(x.calls.find(c=>c.url==="/api/leads").body.utm,{});
+  }
 });

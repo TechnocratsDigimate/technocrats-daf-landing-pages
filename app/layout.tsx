@@ -5,6 +5,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://technocratsdigimate.com"),
+  // Owner approved Search Console verification for the existing Google account.
+  verification: { google: "PqizFeaVo5f4CkkaBlxYubWcFTHBDLh-pb4Mffd5mhw" },
   title: "Technocrats Digimate | Diagnostic Growth Audit",
   description:
     "Diagnostic audit funnels for real estate and study abroad businesses running paid ads without enough qualified leads.",
@@ -32,21 +34,16 @@ export const metadata: Metadata = {
 
 const orgSchema = {
   "@context": "https://schema.org",
-  "@type": ["Organization", "LocalBusiness"],
+  "@type": "Organization",
+  "@id": "https://technocratsdigimate.com/#organization",
   name: "Technocrats Digimate",
+  legalName: "Technocrats Digimate Pvt Ltd",
   url: "https://technocratsdigimate.com",
   logo: "https://technocratsdigimate.com/assets/brand/logo-white.svg",
   description: "Performance marketing agency in India specialising in Meta Ads, Google Ads, lead generation, and conversion tracking for Indian businesses.",
   telephone: "+919467744000",
   email: "info@technocratsdigimate.com",
-  address: {
-    "@type": "PostalAddress",
-    addressCountry: "IN",
-    addressRegion: "Punjab",
-    addressLocality: "Chandigarh",
-  },
   areaServed: ["IN"],
-  priceRange: "₹₹",
   contactPoint: {
     "@type": "ContactPoint",
     telephone: "+919467744000",

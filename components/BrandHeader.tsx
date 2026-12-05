@@ -23,7 +23,9 @@ function BrandWordmark() {
   );
 }
 
-export function BrandHeader() {
+export function BrandHeader({ aiVisibility = false }: { aiVisibility?: boolean } = {}) {
+  const ctaHref = aiVisibility ? "/ai-visibility-pilot.html#request" : "/free-growth-audit";
+  const ctaLabel = aiVisibility ? "Get My Free AI Visibility Snapshot" : "Book a Growth Audit";
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [consentActive, setConsentActive] = useState(false);
@@ -72,8 +74,8 @@ export function BrandHeader() {
           })}
         </nav>
         <div className="flex items-center gap-2">
-          <Link className="hidden min-h-11 items-center rounded-lg bg-signal px-5 text-sm font-bold text-white transition hover:bg-signal-dark md:inline-flex" data-cta-id="header-growth-audit" href="/free-growth-audit">
-            Book a Growth Audit
+          <Link className={`hidden min-h-11 items-center rounded-lg ${aiVisibility ? "bg-ink" : "bg-signal"} px-5 text-sm font-bold text-white transition hover:bg-signal-dark md:inline-flex`} data-cta-id={aiVisibility ? "header-ai-snapshot" : "header-growth-audit"} href={ctaHref}>
+            {ctaLabel}
           </Link>
           <button
             aria-controls="mobile-navigation"
@@ -94,7 +96,7 @@ export function BrandHeader() {
             {NAV_LINKS.map((link) => (
               <Link className="flex min-h-12 items-center border-b border-line text-base font-bold text-ink" href={link.href} key={link.href} onClick={() => setMenuOpen(false)}>{link.label}</Link>
             ))}
-            <Link className="mt-4 flex min-h-12 items-center justify-center rounded-lg bg-signal px-5 font-bold text-white" data-cta-id="mobile-header-growth-audit" href="/free-growth-audit" onClick={() => setMenuOpen(false)}>Book a Growth Audit</Link>
+            <Link className={`mt-4 flex min-h-12 items-center justify-center rounded-lg ${aiVisibility ? "bg-ink" : "bg-signal"} px-5 font-bold text-white`} data-cta-id={aiVisibility ? "mobile-ai-snapshot" : "mobile-header-growth-audit"} href={ctaHref} onClick={() => setMenuOpen(false)}>{ctaLabel}</Link>
           </div>
         </nav>
       )}

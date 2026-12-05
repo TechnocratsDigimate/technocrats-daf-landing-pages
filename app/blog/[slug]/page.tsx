@@ -66,7 +66,7 @@ function renderInline(text: string) {
       const external = link[2].startsWith("http");
       return (
         <a
-          className="font-semibold text-signal underline decoration-signal/30 underline-offset-4 hover:decoration-signal"
+          className="font-semibold text-white underline decoration-white/50 underline-offset-4 hover:decoration-white"
           href={link[2]}
           key={`${token}-${index}`}
           rel={external ? "noreferrer" : undefined}
@@ -77,7 +77,7 @@ function renderInline(text: string) {
       );
     }
     if (token.startsWith("**") && token.endsWith("**")) {
-      return <strong className="text-ink" key={`${token}-${index}`}>{token.slice(2, -2)}</strong>;
+      return <strong className="text-white" key={`${token}-${index}`}>{token.slice(2, -2)}</strong>;
     }
     if (token.startsWith("`") && token.endsWith("`")) {
       return <code className="rounded bg-mist px-1.5 py-0.5 text-sm text-ink" key={`${token}-${index}`}>{token.slice(1, -1)}</code>;
@@ -216,6 +216,7 @@ export default async function BlogPostPage({ params }: Props) {
   const post = getPostBySlug(slug);
   if (!post) notFound();
 
+  const isVisibility = post.category === "AI Visibility";
   const allPosts = getAllPosts();
   const related = allPosts.filter((p) => p.slug !== slug && p.category === post.category).slice(0, 3);
 
@@ -228,9 +229,9 @@ export default async function BlogPostPage({ params }: Props) {
     dateModified: post.updatedAt || post.publishedAt,
     image: post.image || "https://technocratsdigimate.com/assets/brand/og-blog.png",
     author: {
-      "@type": "Person",
+      "@type": isVisibility ? "Organization" : "Person",
       name: post.author || "Gautam Punj",
-      url: "https://technocratsdigimate.com/about",
+      url: isVisibility ? "https://technocratsdigimate.com" : "https://technocratsdigimate.com/about",
     },
     publisher: {
       "@type": "Organization",
@@ -268,9 +269,9 @@ export default async function BlogPostPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }}
       />
-      <BrandHeader />
+      <BrandHeader aiVisibility={isVisibility} />
 
-      <article className="mx-auto max-w-7xl px-5 pt-32 pb-20 md:pt-40">
+      <article className={`mx-auto ${isVisibility ? "max-w-4xl pt-12 md:pt-16" : "max-w-7xl pt-32 md:pt-40"} px-5 pb-20`}>
         {/* Breadcrumb */}
         <nav className="mb-8 flex items-center gap-2 text-sm text-slate-500">
           <Link href="/blog" className="hover:text-gold">Blog</Link>
@@ -316,6 +317,11 @@ export default async function BlogPostPage({ params }: Props) {
           </div>
         )}
 
+        {isVisibility && <div className="mb-8 rounded-xl border border-white/20 p-5">
+          <p className="mb-3 text-slate-300">Need evidence for your own website or an authorised client?</p>
+          <Link className="inline-flex min-h-12 items-center rounded-lg bg-white px-5 py-3 font-bold text-ink" href="/ai-visibility-pilot.html#request">Get My Free AI Visibility Snapshot</Link>
+          <Link className="ml-4 inline-flex min-h-11 items-center text-white underline" href="/ai-visibility">AI Visibility guides</Link>
+        </div>}
         {/* Content */}
         <div className="prose-custom">
           {renderContent(post.content)}
@@ -323,10 +329,10 @@ export default async function BlogPostPage({ params }: Props) {
 
         {post.generationMethod && (
           <aside className="mt-10 rounded-xl border border-line bg-mist p-5 text-sm leading-6 text-slate">
-            <strong className="text-ink">AI-assisted content disclosure:</strong>{" "}
-            This article was created with AI assistance and passed automated editorial,
-            source, duplication and technical checks. Automated validation is not presented
-            as human fact-checking.
+            <strong className="text-white">AI-assisted content disclosure:</strong>{" "}
+            {isVisibility && post.reviewer
+              ? `Created with AI assistance. Editorially approved by ${post.reviewer} on 5 December 2026. Claims remain bounded by the linked sources and disclosed measurement limits.`
+              : "This article was created with AI assistance and passed automated editorial, source, duplication and technical checks. Automated validation is not presented as human fact-checking."}
           </aside>
         )}
 
@@ -349,16 +355,16 @@ export default async function BlogPostPage({ params }: Props) {
         {/* CTA */}
         <div className="mt-16 rounded-2xl border border-gold/20 bg-gold/5 p-8 text-center">
           <h3 className="mb-2 text-xl font-bold text-white">
-            Want us to audit your ad account?
+            {isVisibility ? "See what AI answers say about your business." : "Want us to audit your ad account?"}
           </h3>
           <p className="mb-6 text-slate-300">
-            Free. Written findings. 30-minute call with Gautam. No pitch.
+            {isVisibility ? "One website. Evidence summary. Scope confirmed by email. No required call." : "Free. Written findings. 30-minute call with Gautam. No pitch."}
           </p>
           <Link
-            href="/audit"
+            href={isVisibility ? "/ai-visibility-pilot.html#request" : "/audit"}
             className="inline-block rounded-lg bg-gold px-8 py-3 font-bold text-ink transition hover:bg-gold-soft"
           >
-            Claim Your Free Audit →
+            {isVisibility ? "Get My Free AI Visibility Snapshot" : "Claim Your Free Audit →"}
           </Link>
         </div>
 

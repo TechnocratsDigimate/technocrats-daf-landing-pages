@@ -197,7 +197,7 @@ export function onOpenCookiePreferences(callback: () => void) {
 }
 
 export function captureUtmParameters() {
-  if (!canUseBrowser()) {
+  if (!canUseBrowser() || !hasTrackingConsent()) {
     return {};
   }
 
@@ -205,7 +205,7 @@ export function captureUtmParameters() {
   const utms = UTM_KEYS.reduce<Record<string, string>>((current, key) => {
     const value = searchParams.get(key);
 
-    if (value) {
+    if (value && /^[a-zA-Z0-9 _.-]{1,100}$/.test(value)) {
       current[key] = value;
     }
 
@@ -213,7 +213,17 @@ export function captureUtmParameters() {
   }, {});
 
   if (Object.keys(utms).length === 0) {
-    return getStoredUtmParameters();
+    // Store only a recognised source hostname, never a referring path or query.
+    try {
+      const host = new URL(document.referrer).hostname.replace(/^www\./, "");
+      const ai = ["chatgpt.com", "chat.openai.com", "perplexity.ai", "gemini.google.com", "copilot.microsoft.com", "claude.ai"];
+      const search = ["google.com", "google.co.in", "google.co.uk", "bing.com", "duckduckgo.com", "search.yahoo.com"];
+      if (ai.includes(host) || search.includes(host)) {
+        utms.utm_source = host;
+        utms.utm_medium = ai.includes(host) ? "ai_referral" : "organic";
+      }
+    } catch { /* Missing or invalid referrers remain unattributed. */ }
+    if (Object.keys(utms).length === 0) return getStoredUtmParameters();
   }
 
   const serialized = JSON.stringify(utms);
