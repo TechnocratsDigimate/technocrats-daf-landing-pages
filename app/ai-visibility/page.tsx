@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { getAllPosts } from "@/lib/blog/posts";
+import { getPublishedAiArticles, getSupersededPaths } from "@/lib/ai-visibility-articles";
 
 export const metadata: Metadata = {
   title: "AI Visibility for US Agencies: AEO, GEO & Audit Guides | TDX",
@@ -47,7 +48,12 @@ const buyerQuestions: Array<{ question: string; answer: string; href: string; li
 ];
 
 export default function AIVisibilityHub() {
-  const guides = getAllPosts().filter(post => post.category === "AI Visibility");
+  const superseded = getSupersededPaths();
+  const articles = getPublishedAiArticles();
+  // Point hub answers at the replacement article once one is published.
+  const replacement = new Map(articles.flatMap(article => article.supersedes ? [[article.supersedes, article.path] as const] : []));
+  const questions = buyerQuestions.map(item => ({ ...item, href: replacement.get(item.href) ?? item.href }));
+  const guides = getAllPosts().filter(post => post.category === "AI Visibility" && !superseded.has(`/blog/${post.slug}`));
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -63,12 +69,10 @@ export default function AIVisibilityHub() {
         about: { "@id": `${SITE}/ai-visibility-pilot.html#service` },
         mainEntity: {
           "@type": "ItemList",
-          itemListElement: guides.map((post, index) => ({
-            "@type": "ListItem",
-            position: index + 1,
-            url: `${SITE}/blog/${post.slug}`,
-            name: post.title,
-          })),
+          itemListElement: [
+            ...articles.map(article => ({ url: `${SITE}${article.path}`, name: article.h1 })),
+            ...guides.map(post => ({ url: `${SITE}/blog/${post.slug}`, name: post.title })),
+          ].map((item, index) => ({ "@type": "ListItem", position: index + 1, ...item })),
         },
       },
       {
@@ -86,14 +90,18 @@ export default function AIVisibilityHub() {
     <main id="main" className="mx-auto max-w-[1120px] px-5 pb-20 pt-12 md:px-8 md:pt-16">
       <nav aria-label="Breadcrumb" className="mb-7 text-sm"><Link className="underline" href="/">Home</Link> / AI Visibility</nav>
       <section className="rounded-3xl border border-line bg-mist p-7 md:p-12">
-        <p className="text-sm font-bold uppercase tracking-widest text-slate">TDX / AI VISIBILITY FOR AGENCIES</p>
+        <p className="text-sm font-bold uppercase tracking-widest text-ink/80">TDX / AI VISIBILITY FOR AGENCIES</p>
         <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-tight md:text-5xl">Make your next AI search decision with evidence.</h1>
-        <p className="mt-5 max-w-2xl text-lg leading-8 text-slate">Practical guides for US agency owners comparing white-label AEO and GEO services, auditing client visibility and choosing a scoped improvement.</p>
+        <p className="mt-5 max-w-2xl text-lg leading-8 text-ink/80">Practical guides for US agency owners comparing white-label AEO and GEO services, auditing client visibility and choosing a scoped improvement.</p>
         <Link className="mt-7 inline-flex min-h-12 items-center rounded-xl bg-ink px-6 py-3 text-center font-bold text-white hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="/ai-visibility-pilot.html#request">Get My Free AI Visibility Snapshot</Link>
-        <p className="mt-3 text-sm text-slate">No card. No required call. Scope and timing confirmed by email.</p>
+        <p className="mt-3 text-sm text-ink/80">No card. No required call. Scope and timing confirmed by email.</p>
       </section>
       <section aria-labelledby="guides-heading" className="mt-14">
-        <h2 id="guides-heading" className="text-3xl font-bold">Three decisions. Three focused guides.</h2>
+        <h2 id="guides-heading" className="text-3xl font-bold">Focused guides for your next decision.</h2>
+        {articles.length > 0 && <div className="mt-6 grid gap-6 md:grid-cols-3">{articles.map(article => <article key={article.slug} className="rounded-2xl border border-line p-6">
+          <h3 className="text-xl font-bold"><a className="underline decoration-slate/30 underline-offset-4 hover:decoration-signal" href={article.path}>{article.h1}</a></h3>
+          <p className="mt-4 leading-7 text-slate">{article.metaDescription}</p>
+        </article>)}</div>}
         <div className="mt-6 grid gap-6 md:grid-cols-3">{guides.map(post => <article key={post.slug} className="rounded-2xl border border-line p-6">
           <p className="text-sm text-slate">{post.readTime}</p>
           <h3 className="mt-3 text-xl font-bold"><Link className="underline decoration-slate/30 underline-offset-4 hover:decoration-signal" href={`/blog/${post.slug}`}>{post.title}</Link></h3>
@@ -108,7 +116,7 @@ export default function AIVisibilityHub() {
       </section>
       <section className="mt-14" aria-labelledby="questions-heading">
         <h2 id="questions-heading" className="text-3xl font-bold">Buyer questions, answered directly.</h2>
-        <div className="mt-6 divide-y divide-line rounded-2xl border border-line">{buyerQuestions.map(item => <article key={item.question} className="p-6 md:p-7">
+        <div className="mt-6 divide-y divide-line rounded-2xl border border-line">{questions.map(item => <article key={item.question} className="p-6 md:p-7">
           <h3 className="text-xl font-bold">{item.question}</h3>
           <p className="mt-3 max-w-3xl leading-8 text-slate">{item.answer}</p>
           <Link className="mt-2 inline-flex min-h-11 items-center font-bold underline underline-offset-4" href={item.href}>{item.linkText}</Link>

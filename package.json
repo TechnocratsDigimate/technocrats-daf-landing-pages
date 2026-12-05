@@ -10,7 +10,9 @@
     "type-check": "tsc --noEmit --incremental false",
     "test": "node scripts/run-python.mjs scripts/run-python-tests.py",
     "test:policy": "node scripts/run-python.mjs scripts/run-python-tests.py",
-    "seo:check": "node scripts/seo-check.mjs",
+    "seo:check": "node scripts/seo-check.mjs && node scripts/build-ai-articles.mjs --check",
+    "ai-articles:build": "node scripts/build-ai-articles.mjs",
+    "ai-articles:preview": "node scripts/build-ai-articles.mjs --preview",
     "quality": "npm run lint && npm run type-check && npm run test && npm run seo:check && npm run build",
     "auto-blog:dry-run": "node scripts/run-python.mjs scripts/blog_pipeline.py --fixture --dry-run --offline"
   },

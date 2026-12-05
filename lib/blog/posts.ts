@@ -13,6 +13,7 @@ export type BlogPost = {
   content: string;
   author?: string;
   reviewer?: string;
+  reviewedOn?: string;
   sources?: Array<{
     id: string;
     title: string;

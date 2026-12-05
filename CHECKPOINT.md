@@ -37,10 +37,36 @@ Test results (local, this branch):
 - QA URL in headless Chromium (desktop 1440 + iPhone 13): 200; no GTM/Meta/GA request before consent; consent panel shown; after "Accept" only `/api/ai-visibility/config` + GTM `GTM-T55Z3JH6` load; hero URL step sends no POST and no Lead, normalises the URL (path/query dropped) and focuses Name; all inputs labelled; snapshot requires website/name/email/consent; strategy form requires its 7 fields; no horizontal overflow; hero CTA above the fold on both. UTM params remain in the URL for submit-time capture.
 - Meta dataset 357870675925394 (read-only API): 5 Dec — 40 PageView, 16 raw Lead rows (8 BROWSER + 8 SERVER in 3 hourly buckets matching the QA test window); quality endpoint counts 9 Lead events → browser/server pairs are being deduplicated. Lead EMQ 8.3, no diagnostics, 0 delayed events. All of these are QA leads, not customers.
 
+## Milestone 3 — Owner-supplied articles integrated (draft-protected)
+
+Source of truth: `content/ai-visibility-articles/*.json` (owner-supplied wording, verbatim; only headings, links, the baseline table and the standard snapshot button were added — listed per file in `integrationEdits`). Author: Technocrats Digimate (Organization). No person, credentials or review history invented.
+
+| # | Intent | URL (after approval) | SEO title |
+|---|---|---|---|
+| 1 | Educational | /how-to-check-chatgpt-visibility.html | How to Check If ChatGPT Recommends Your Business |
+| 2 | Commercial | /white-label-aeo-geo-services.html | White-Label AEO & GEO Services for Marketing Agencies |
+| 3 | Original research | /tdx-ai-visibility-baseline.html | We Audited Our Own AI Visibility: Here's What We Found |
+
+Changed files: `scripts/build-ai-articles.mjs` (generator: publish / `--preview` / `--check`), `lib/ai-visibility-articles.ts`, `app/sitemap.ts`, `app/ai-visibility/page.tsx` (lists approved articles; buyer-question links follow a replacement; hero text contrast fix), `next.config.mjs` (approval-gated 301/308 from superseded URL), `app/blog/[slug]/page.tsx` + `lib/blog/*.ts` (review date read from each article's `humanReview.date` instead of a hardcoded 5 Dec 2026 — output for the existing 3 articles unchanged), `public/assets/ai-visibility/article.css|article.js`, `scripts/verify-organic.py` (checks approved articles automatically), `package.json` (`seo:check` now also runs `build-ai-articles --check`), `.gitignore` (`/.preview/`). Superseded my own earlier drafts in `content/blog/drafts/` (deleted, never published).
+
+Draft protection: generator writes to `public/` only when `status: "approved"` AND `datePublished`, `dateModified`, `approvedBy`, `approvedOn` are set; reverting to draft deletes the page. Sitemap, hub listing and the redirect from `/blog/white-label-aeo-geo-services-agencies` → `/white-label-aeo-geo-services.html` all switch on only at approval. CI fails if `public/` and sources drift.
+
+Fact verification (5 Dec 2026):
+- Article 3 numbers checked by the generator against `public/assets/ai-visibility/tdx-self-assessment-2026-12-05.json` on every build: 3 questions, 2 platforms, 6 answers, 0 mentions, 0 citations, research date 2026-12-05 — all match. Model versions/US geolocation unverified — matches evidence limitations.
+- Snapshot scope ($0, one website + US market, 5 prompts, ≤2 platforms, evidence summary + up to 3 priorities, human-reviewed, no card), $149 / $497 / custom pricing, agency-labelled reporting, "client contact coordinated through you", no passwords, not a self-serve subscription, competitor presence — all match `public/ai-visibility-pilot.html`.
+- Google claim verified on the live page (HTTP 200, title "Google's Guide to Optimizing for Generative AI Features on Google Search"): "The best practices for SEO continue to be relevant because our generative AI features on Google Search are rooted in our core Search ranking and quality systems."
+- $799/$497 example is explicitly labelled hypothetical in the copy.
+- Owner note (not changed): article 3 says "We intend to expand our initial measurement set"; an expanded 20-prompt / 23-answer panel (0/23 mentions) already exists in `tdx-expanded-panel-2026-12-05.json`. True as written, but you may want to mention it.
+
+Tests:
+- State A (committed, all draft): `npm run quality` exit 0 (lint, types, 20/20 policy, SEO + article sync check, build). API 13/13, client 11/11, security smoke pass. Protected pages no diff, 200. Article URLs 404, absent from sitemap; old white-label blog 200.
+- State B (simulated approval in a throwaway copy, not committed): build exit 0; 3 articles 200, text/html, no robots noindex, self-canonical, exact SEO titles/descriptions, 1 H1, Article+Organization+BreadcrumbList JSON-LD valid, 2 snapshot CTAs each; in sitemap; old white-label URL → 308 to new URL and removed from sitemap; 21 internal links 200 with no redirect chain; desktop 1440 + iPhone 13: no overflow, no console errors; axe-core WCAG 2.1 AA: 0 violations on all three articles.
+- Remaining a11y item (pre-existing, not changed): shared `BrandHeader` "TD" badge white on #F02D2B = 4.1:1. Shared with protected pages, so left for an approved change.
+
 ## Blockers / owner decisions
 
 1. **Publish milestone 1**: merge branch `claude/steal-001-continuation-jh81i0` to `main` (Hostinger auto-deploys main). Not merged by Claude: production change needs owner approval.
-2. **Approve the two draft articles** (read them in `content/blog/drafts/`). To publish: move to `content/blog/automated/`, set `status: "approved"`, `datePublished`/`dateModified` to the publish date, add `reviewer` + `humanReview` like the existing three, run `npm run quality`, merge. Publish article #3 only after milestone 1 is live (it states the entity update was made). Add both URLs to `PAGES` in `scripts/verify-organic.py`.
+2. **Content review of the three supplied articles** (Milestone 3). To publish one: in its JSON set `status: "approved"`, `datePublished`, `dateModified`, `approvedBy` (real reviewer name) and `approvedOn`; run `npm run ai-articles:build` then `npm run quality`; commit; merge to main. Then run `python scripts/verify-organic.py --output <file>` against production and submit the sitemap in Search Console.
 3. **Meta Lead signal is shared**: the pixel's `Lead` also serves Indian funnels and existing ad set "TD | Lead Gen | 260624" optimises on it. Before any STEAL-001 campaign, create a custom conversion `Lead` where `content_category = ai_visibility` and optimise on that. Exclude QA leads (rows 19–28, utm_source=qa) from reporting. No ad/pixel change was made.
 4. **UTM capture depends on analytics consent** (by design in `page.js`). Visitors who reject/ignore the banner arrive in the sheet without campaign source. Owner/legal decision whether first-party UTM storage on the lead record should be consent-independent; not changed.
 5. Search Console indexing status / GA4 reports need the owner's logged-in session (not accessible from this environment).
@@ -48,4 +74,4 @@ Test results (local, this branch):
 
 ## Exact next action
 
-Owner: review + merge `claude/steal-001-continuation-jh81i0`, then run `python scripts/verify-organic.py --output <file>` and confirm `/ai-visibility` shows the "Buyer questions" section live. Then approve or edit the two drafts.
+Owner: review the three draft screenshots, reply with approval (and reviewer name/date) or edits. Claude then flips status, builds, runs the gates and pushes; owner merges `claude/steal-001-continuation-jh81i0` to main to deploy. Until then nothing in Milestones 1–3 is live.

@@ -330,8 +330,8 @@ export default async function BlogPostPage({ params }: Props) {
         {post.generationMethod && (
           <aside className="mt-10 rounded-xl border border-line bg-mist p-5 text-sm leading-6 text-slate">
             <strong className="text-white">AI-assisted content disclosure:</strong>{" "}
-            {isVisibility && post.reviewer
-              ? `Created with AI assistance. Editorially approved by ${post.reviewer} on 5 December 2026. Claims remain bounded by the linked sources and disclosed measurement limits.`
+            {isVisibility && post.reviewer && post.reviewedOn
+              ? `Created with AI assistance. Editorially approved by ${post.reviewer} on ${new Date(`${post.reviewedOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. Claims remain bounded by the linked sources and disclosed measurement limits.`
               : "This article was created with AI assistance and passed automated editorial, source, duplication and technical checks. Automated validation is not presented as human fact-checking."}
           </aside>
         )}

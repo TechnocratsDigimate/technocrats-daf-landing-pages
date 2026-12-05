@@ -1,3 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
+
+// Approved STEAL-001 articles that replace an older blog URL (see content/ai-visibility-articles).
+// Drafts never create a redirect, so the existing page stays live until approval.
+function aiArticleRedirects() {
+  const dir = path.join(process.cwd(), "content", "ai-visibility-articles");
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
+    .filter((a) => a.status === "approved" && a.datePublished && a.supersedes)
+    .flatMap((a) => [a.supersedes, `${a.supersedes}/`].map((source) => ({ source, destination: a.path, permanent: true })));
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -35,6 +49,7 @@ const nextConfig = {
       { source: "/what-are-the-7-email-marketing-strategies/", destination: "/blog", permanent: true },
       { source: "/blog/what-are-the-7-email-marketing-strategies", destination: "/blog", permanent: true },
       { source: "/blog/what-are-the-7-email-marketing-strategies/", destination: "/blog", permanent: true },
+      ...aiArticleRedirects(),
     ];
   },
 };

@@ -4,9 +4,12 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
-PAGES = ['/', '/ai-visibility', '/ai-visibility-pilot.html', '/ai-visibility-self-assessment.html',
+ARTICLES = [json.loads(p.read_text(encoding='utf-8')) for p in sorted((Path(__file__).resolve().parent.parent / 'content' / 'ai-visibility-articles').glob('*.json'))]
+PUBLISHED = [a for a in ARTICLES if a.get('status') == 'approved' and a.get('datePublished')]
+SUPERSEDED = {a['supersedes'] for a in PUBLISHED if a.get('supersedes')}
+PAGES = [p for p in ['/', '/ai-visibility', '/ai-visibility-pilot.html', '/ai-visibility-self-assessment.html',
  '/blog/white-label-aeo-geo-services-agencies', '/blog/ai-visibility-audit-mentions-citations',
- '/blog/seo-vs-aeo-vs-geo-agency-pricing']
+ '/blog/seo-vs-aeo-vs-geo-agency-pricing'] if p not in SUPERSEDED] + [a['path'] for a in PUBLISHED]
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.canonical=[]; self.robots=[]; self.links=[]; self.images=[]; self.schemas=[]; self.h1=0; self.ld=False; self.chunk=''; self.description=''
