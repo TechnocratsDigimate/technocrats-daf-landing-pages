@@ -88,6 +88,14 @@ test("duplicate acknowledgement is preserved for conversion suppression", async 
   const result = await submitAiVisibilityLead(payload(), request(), options(async () => Response.json({ ok: true, duplicate: true })));
   assert.equal((await result.json()).duplicate, true);
 });
+
+test("verified legacy success acknowledgement is accepted; contradictory or string values are not", async () => {
+  const accepted = await submitAiVisibilityLead(payload(), request(), options(async () => Response.json({ success: true, message: "Lead saved" })));
+  assert.equal(accepted.status, 200);
+  for (const acknowledgement of [{success: "true"}, {success: false}, {success: true, ok: false}, {ok: true, success: false}]) {
+    assert.equal((await submitAiVisibilityLead(payload(), request(), options(async () => Response.json(acknowledgement)))).status, 502);
+  }
+});
 test("network rejection and timeout have distinct non-success responses", async () => {
   assert.equal((await submitAiVisibilityLead(payload(), request(), options(async () => { throw new Error("offline"); }))).status, 502);
   const result = await submitAiVisibilityLead(payload(), request(), {

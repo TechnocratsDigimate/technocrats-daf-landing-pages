@@ -19,7 +19,7 @@ body { padding: 48px 4.5vw; background: var(--brand-gradient); background-attach
 .header nav { gap: 25px; font-size: 12px; font-weight: 400; }
 .header .nav-cta { min-height: 42px; padding: 10px 14px; font-size: 11px; background: transparent; color: var(--ink); border-color: #d9cbcf; box-shadow: none; }
 .hero { padding-block: 42px 55px; grid-template-columns: 1.03fr 1fr; gap: 35px; }
-.hero:before { background: var(--cream); }
+.hero:before { display: none; }
 .hero h1 { font-size: clamp(48px, 4.7vw,70px); line-height: 1.04; font-weight: 500; letter-spacing: -.055em; margin: 19px 0 24px; }
 .hero h1 .gradient-text { display: inline; }
 .gradient-text { background-image: var(--brand-gradient); }
@@ -130,6 +130,8 @@ h2 { font-weight: 500; }
   .platforms > p:first-child { font-size: 12px; }
   .section { padding-block: 45px; }
   .form-card { padding: 23px 17px; }
+  .console-top { flex-wrap: wrap; }
+  .console-top .brand { white-space: normal; }
 }
 @media (max-width: 370px) {
   .header .brand-name { max-width: 85px; }

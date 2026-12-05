@@ -27,7 +27,7 @@ Validation includes required contact consent, allowed business type, valid email
 
 The browser retains a UUID across unchanged retries and prevents simultaneous submissions. The server rejects in-flight duplicates and mismatched reuse, and returns duplicate acknowledgement for accepted references for ten minutes. This bounded cache is process-local: the receiver must deduplicate requestId durably across restarts/instances and uncertain network responses.
 
-Only a successful HTTP response with JSON {"ok":true} is accepted. Missing configuration, HTML login pages, rejection, timeout and network errors never show success. Details remain after failure. The success reference is an acceptance correlation ID, not proof of downstream email delivery.
+Only a successful HTTP response with JSON {"ok":true} or the verified legacy {"success":true} is accepted. Missing configuration, HTML login pages, rejection, timeout and network errors never show success. Details remain after failure. The success reference is an acceptance correlation ID, not proof of downstream email delivery.
 
 The handler calls only the configured webhook. It does not invoke legacy direct Meta/HubSpot calls. No webhook, inbox destination or operator credential is returned to the browser. Protected funnels, shared tracking components and audit-engine/operator code are unchanged.
 
@@ -47,7 +47,7 @@ GTM must map accepted events to existing GA4 / Google Ads destinations where con
 
 - Repository lint, type checking, 20 policy tests and SEO checks passed.
 - Production build with inherited Hostinger Webpack fix is checked before release.
-- Sixteen focused tests pass: eleven real server-handler tests with injected transport and five real-client-script tests with minimal DOM / mocked vendor function. This is not a live Meta test.
+- Seventeen focused tests pass: twelve real server-handler tests with injected transport and five real-client-script tests with minimal DOM / mocked vendor function. This is not a live Meta test.
 - Existing gRPC / Firebase local compatibility smoke passed.
 - Production dependency audit returned zero known vulnerabilities.
 - Browser tested at 320, 390, 768 and 1440 CSS pixels; no horizontal document overflow.
@@ -73,3 +73,11 @@ Before declaring launch verified:
 5. Keep private operator access separate. This page adds no operator login, engine access or credential disclosure. Existing private operator authentication is outside this repository and has not been independently audited.
 
 Rollback: revert focused landing-page/API/config changes through normal checks. Retain hosting/security fixes, protected funnels and existing receiver records.
+
+## Live release evidence, 5 December 2026
+
+PR #9 merged as 333820d7dd9b3a5857d490579a0bb9ac8f68f429. The public page, all three assets, configuration endpoint and privacy policy return HTTP 200. Release file hashes match after normalizing Git line endings. Existing public GTM and Meta IDs are configured. Browser inspection confirms no optional vendor scripts after rejection; consent loads the existing GTM container, GA4 and Facebook pixel script.
+
+Live browser tests reached Technocrats DAF Leads, Sheet1 rows 13 and 14, with distinct enquiryType, preferredTime, timezone and consent values. Snapshot request b5c18c0e-4718-4376-a67c-09e3fadfba55 and strategy request 41e8b6dd-3fb5-435f-80e7-d5163ec39d0c were stored. Initial UI returned an error because the existing receiver acknowledges with success:true rather than ok:true. A direct diagnostic using the existing local receiver configuration confirmed HTTP 200 application/json with success:true; no endpoint or credential was exposed. The focused follow-up supports that exact legacy format and rejects contradictory/false acknowledgements. Verify live success after that deployment.
+
+These are labelled internal tests, not acquired customers. No appointments were created. Notification inbox receipt and Meta Events Manager receipt are not yet verified. Durable duplicate prevention across application restarts remains the receiver's responsibility; the new process-local acknowledgement cache does not provide that guarantee.
