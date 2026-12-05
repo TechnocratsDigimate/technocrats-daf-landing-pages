@@ -100,7 +100,45 @@ test("network rejection and timeout have distinct non-success responses", async 
 test("repeated requests are limited within a process", async () => {
   const body = payload();
   for (let i = 0; i < 5; i++) {
+    body.requestId = randomUUID();
     assert.equal((await submitAiVisibilityLead(body, request(), options(async () => Response.json({ ok: true })))).status, 200);
   }
+  body.requestId = randomUUID();
   assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 429);
+});
+
+test("both current journeys preserve enquiry type, preferred time, timezone and optional phone", async () => {
+  for (const demo of [false, true]) {
+    const body = payload();
+    body.formType = demo ? "ai_visibility_demo" : "ai_visibility_snapshot";
+    body.consentStatus = demo ? "demo_request_consent_v1" : "snapshot_request_consent_v1";
+    body.answers = { name: "Synthetic QA", email: randomUUID() + "@example.com", website: "https://example.com",
+      businessType: "Marketing / SEO agency", preferredTime: "Tuesday 10 AM", timezone: "America/New_York", phone: "+1 555 123 4567" };
+    let received;
+    const result = await submitAiVisibilityLead(body, request(), options(async (_url, init) => {
+      received = JSON.parse(init.body); return Response.json({ ok: true });
+    }));
+    assert.equal(result.status, 200);
+    assert.equal(received.enquiryType, demo ? "strategy_call" : "free_snapshot");
+    assert.equal(received.answers.preferredTime, "Tuesday 10 AM");
+    assert.equal(received.answers.timezone, "America/New_York");
+    assert.equal(received.phone, "+1 555 123 4567");
+    const retry = await submitAiVisibilityLead(body, request(), options(noCall));
+    assert.equal((await retry.json()).duplicate, true);
+    body.answers.preferredTime = "Friday noon";
+    assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 409);
+    for (const invalid of [{ timezone: "Unknown/City" }, { preferredTime: "" }, { phone: "not a phone" }, { businessType: "invented" }]) {
+      const bad = { ...body, requestId: randomUUID(), answers: { ...body.answers, ...invalid } };
+      assert.equal((await submitAiVisibilityLead(bad, request(), options(noCall))).status, 400);
+    }
+  }
+});
+
+test("in-flight duplicate never reaches the receiver twice", async () => {
+  const body = payload();
+  let finish;
+  const first = submitAiVisibilityLead(body, request(), options(() => new Promise(resolve => { finish = resolve; })));
+  assert.equal((await submitAiVisibilityLead(body, request(), options(noCall))).status, 409);
+  finish(Response.json({ ok: true }));
+  assert.equal((await first).status, 200);
 });

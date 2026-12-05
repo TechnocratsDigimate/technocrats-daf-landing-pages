@@ -4,18 +4,13 @@
   "use strict";
   const consentKey = "td_tracking_consent";
   const pagePath = "/ai-visibility-pilot.html";
-  const form = document.getElementById("snapshot-form");
-  const submit = document.getElementById("submit-button");
-  const status = document.getElementById("form-status");
   const panel = document.getElementById("cookie-panel");
   const preferences = document.getElementById("cookie-preferences");
   let choice = null;
   let tagsLoaded = false;
   let pageTracked = false;
-  let started = false;
-  let submitting = false;
-  let requestId = null;
   let configPromise;
+  let metaPixelId = null;
 
   try { choice = localStorage.getItem(consentKey); } catch { /* Storage is optional. */ }
   if (choice !== "accepted" && choice !== "rejected") {
@@ -46,6 +41,9 @@
       .then(response => response.ok ? response.json() : {}).catch(() => ({}));
     const config = await configPromise;
     if (!consented() || tagsLoaded || !/^GTM-[A-Z0-9]+$/.test(config.gtmId || "")) return;
+    metaPixelId = /^\d{5,20}$/.test(config.metaPixelId || "") ? config.metaPixelId : null;
+    window.dataLayer.push({ event: "consent_granted", pixel_id: metaPixelId,
+      consent: { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" } });
     tagsLoaded = true;
     window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
     const script = document.createElement("script");
@@ -77,15 +75,27 @@
   document.querySelectorAll("[data-cta]").forEach(link => {
     link.addEventListener("click", () => track("ai_visibility_cta_click", { cta_location: link.dataset.cta }));
   });
+  function bindForm(isDemo) {
+  const form = document.getElementById(isDemo ? "demo-form" : "snapshot-form");
+  if (!form) return;
+  const submit = document.getElementById(isDemo ? "demo-submit" : "submit-button");
+  const status = document.getElementById(isDemo ? "demo-form-status" : "form-status");
+  const originalLabel = submit.textContent;
+  let started = false, submitting = false, requestId = null;
+  const timezone = document.getElementById(isDemo ? "demo-timezone" : "timezone");
+  if (timezone) {
+    try { timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* Visitor can enter it. */ }
+    timezone.addEventListener("input", () => timezone.setCustomValidity(""));
+  }
   form.addEventListener("input", () => {
     // An edited request is a new request; an unchanged retry retains its ID.
     if (!submitting) requestId = null;
     if (!started) {
       started = true;
-      track("ai_visibility_form_start");
+      track(isDemo ? "ai_visibility_demo_form_start" : "ai_visibility_form_start");
     }
   });
-  const website = document.getElementById("website");
+  const website = document.getElementById(isDemo ? "demo-website" : "website");
   website.addEventListener("input", () => website.setCustomValidity(""));
   function safeWebsite(value) {
     try {
@@ -106,6 +116,13 @@
       website.reportValidity();
       return;
     }
+    try {
+      if (!String(fields.get("timezone") || "").trim()) throw new Error("missing");
+      new Intl.DateTimeFormat("en", { timeZone: String(fields.get("timezone")).trim() });
+    } catch {
+      timezone.setCustomValidity("Enter a timezone such as America/New_York or Asia/Kolkata.");
+      timezone.reportValidity(); return;
+    }
     const utm = {};
     if (consented()) {
       const params = new URLSearchParams(location.search);
@@ -117,13 +134,15 @@
     requestId ||= crypto.randomUUID();
     const body = {
       niche: "ai_visibility", page: "ai-visibility-pilot", pagePath,
-      formType: "ai_visibility_snapshot", contactConsent: fields.get("contactConsent") === "on",
-      consentStatus: "snapshot_request_consent_v1", requestId, utm,
+      formType: isDemo ? "ai_visibility_demo" : "ai_visibility_snapshot", contactConsent: fields.get("contactConsent") === "on",
+      consentStatus: isDemo ? "demo_request_consent_v1" : "snapshot_request_consent_v1", requestId, utm,
       answers: {
         name: String(fields.get("name") || "").trim(),
         email: String(fields.get("email") || "").trim(),
-        website: site, market: String(fields.get("market") || "").trim(),
-        role: String(fields.get("role") || ""), companyFax: String(fields.get("companyFax") || "")
+        website: site, businessType: String(fields.get("businessType") || ""),
+        preferredTime: String(fields.get("preferredTime") || "").trim(),
+        timezone: String(fields.get("timezone") || "").trim(),
+        phone: String(fields.get("phone") || "").trim(), companyFax: String(fields.get("companyFax") || "")
       }
     };
     submitting = true;
@@ -146,26 +165,39 @@
         throw new Error(message);
       }
       form.hidden = true;
-      document.getElementById("form-intro").hidden = true;
-      document.getElementById("request-reference").textContent = requestId;
-      const success = document.getElementById("success-panel");
+      if (!isDemo) document.getElementById("form-intro").hidden = true;
+      document.getElementById(isDemo ? "demo-reference" : "request-reference").textContent = requestId;
+      const success = document.getElementById(isDemo ? "demo-success" : "success-panel");
       success.hidden = false;
       success.focus();
-      if (result.duplicate !== true) track("ai_visibility_request_accepted");
+      if (result.duplicate !== true) {
+        track(isDemo ? "ai_visibility_demo_request_accepted" : "ai_visibility_request_accepted");
+        // Reuse only the already configured pixel loaded by the existing container.
+        // No advanced matching or form values are sent.
+        if (consented() && metaPixelId && typeof window.fbq === "function") {
+          window.fbq("trackSingle", metaPixelId, "Lead", {
+            content_name: isDemo ? "AI visibility strategy call" : "AI visibility snapshot",
+            content_category: "ai_visibility"
+          });
+        }
+      }
     } catch (error) {
       status.textContent = error.name === "AbortError"
         ? "Confirmation is taking too long. Your request may have arrived. Retry with the same details or email us with reference " + requestId + "."
         : error.message === "Failed to fetch"
           ? "Connection interrupted. Your details are still here. Please retry or use the email link below."
           : error.message;
-      track("ai_visibility_form_error", { error_type: error.name === "AbortError" ? "timeout" : "submission" });
+      track(isDemo ? "ai_visibility_demo_form_error" : "ai_visibility_form_error", { error_type: error.name === "AbortError" ? "timeout" : "submission" });
       status.focus();
     } finally {
       clearTimeout(timeout);
       submitting = false;
       submit.disabled = false;
-      submit.textContent = "Get my free AI snapshot";
+      submit.textContent = originalLabel;
       form.removeAttribute("aria-busy");
     }
   });
+  }
+  bindForm(false);
+  bindForm(true);
 })();

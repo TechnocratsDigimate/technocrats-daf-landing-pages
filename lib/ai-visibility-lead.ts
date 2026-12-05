@@ -9,9 +9,12 @@ type Options = {
 };
 const roles = new Set([
   "Agency owner / founder", "Agency team / client lead",
-  "Independent consultant", "In-house marketer / other"
+  "Independent consultant", "In-house marketer / other", "Marketing / SEO agency",
+  "Local / service business", "Ecommerce brand", "B2B / SaaS company",
+  "Other business", "Business owner", "Marketing agency"
 ]);
 const attempts = new Map<string, { count: number; expires: number }>();
+const receipts = new Map<string, { fingerprint: string; accepted: boolean; expires: number }>();
 const ttl = 10 * 60 * 1000;
 
 function text(value: unknown, max: number) {
@@ -53,11 +56,22 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   const email = text(answers.email, 254);
   const website = websiteOrigin(answers.website);
   const market = text(answers.market, 160);
-  const role = text(answers.role, 60);
+  const role = text(answers.businessType || answers.role, 60);
+  const phone = text(answers.phone, 32);
+  const preferredTime = text(answers.preferredTime, 160);
+  const timezone = text(answers.timezone, 80);
+  const isDemo = body.formType === "ai_visibility_demo";
+  const enquiryType = isDemo ? "strategy_call" : "free_snapshot";
+  const consentStatus = isDemo ? "demo_request_consent_v1" : "snapshot_request_consent_v1";
+  let validTimezone = false;
+  try { if (timezone) { new Intl.DateTimeFormat("en", { timeZone: timezone }); validTimezone = true; } } catch { /* Invalid timezone. */ }
   const requestId = text(body.requestId, 36);
-  if (body.contactConsent !== true || body.consentStatus !== "snapshot_request_consent_v1" ||
-      body.niche !== "ai_visibility" || body.formType !== "ai_visibility_snapshot" ||
-      !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !website || market.length < 3 ||
+  if (body.contactConsent !== true || body.consentStatus !== consentStatus ||
+      body.niche !== "ai_visibility" || !["ai_visibility_snapshot", "ai_visibility_demo"].includes(String(body.formType)) ||
+      !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !website ||
+      (answers.businessType !== undefined && (preferredTime.length < 3 || !validTimezone)) ||
+      (isDemo && (preferredTime.length < 3 || !validTimezone)) ||
+      (answers.phone !== undefined && answers.phone !== "" && (!phone || !/^[+()\d .-]{7,32}$/.test(phone))) ||
       !roles.has(role) || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
       (answers.companyFax !== undefined && answers.companyFax !== "")) {
     return json({ ok: false, message: "Check the required details and consent." }, 400);
@@ -65,6 +79,16 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   // Best-effort process-local abuse protection; not a distributed rate limiter.
   const now = Date.now();
   for (const [key, value] of attempts) if (value.expires <= now) attempts.delete(key);
+  for (const [key, value] of receipts) if (value.expires <= now) receipts.delete(key);
+  const fingerprint = createHash("sha256").update(JSON.stringify({
+    name, email: email.toLowerCase(), website, role, phone, preferredTime, timezone, enquiryType
+  })).digest("hex");
+  const receipt = receipts.get(requestId);
+  if (receipt) {
+    if (receipt.fingerprint !== fingerprint) return json({ ok: false, message: "Request details changed. Please refresh and retry." }, 409);
+    if (receipt.accepted) return json({ ok: true, duplicate: true, requestId }, 200);
+    return json({ ok: false, message: "This request is still being confirmed. Please wait before retrying." }, 409);
+  }
   const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
   const key = createHash("sha256").update(ip + "|" + email.toLowerCase()).digest("hex");
   const previous = attempts.get(key);
@@ -72,6 +96,8 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   if (attempts.size >= 5000 && !previous) return json({ ok: false, message: "Please try again later." }, 429);
   attempts.set(key, { count: (previous?.count || 0) + 1, expires: previous?.expires || now + ttl });
   if (!options.webhookUrl) return json({ ok: false, message: "Requests are temporarily unavailable. Please email us." }, 503);
+  if (receipts.size >= 5000) return json({ ok: false, message: "Please try again later." }, 429);
+  receipts.set(requestId, { fingerprint, accepted: false, expires: now + ttl });
 
   const utm: Record<string, string> = {};
   const suppliedUtm = record(body.utm);
@@ -82,15 +108,18 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   // Preserve the existing webhook's niche/page/answers and flattened column contract.
   const cleanAnswers = {
     name, email, website, market, role, businessName: new URL(website).hostname,
-    businessType: role, location: market, helpNeeded: "Free AI visibility snapshot",
-    leadSource: "STEAL-001 agency snapshot", requestId,
-    contactConsent: "snapshot_request_consent_v1"
+    phone, preferredTime, timezone, enquiryType,
+    businessType: role, location: market,
+    helpNeeded: isDemo ? "Free AI visibility strategy call — manual Google Meet confirmation" : "Free AI visibility snapshot",
+    leadSource: "STEAL-001 " + enquiryType, requestId,
+    contactConsent: consentStatus
   };
   const payload = {
     submittedAt: new Date(now).toISOString(), requestId,
     funnelType: "ai_visibility", niche: "ai_visibility", page: "ai-visibility-pilot",
-    pagePath: "/ai-visibility-pilot.html", formType: "ai_visibility_snapshot",
-    name, email, phone: "", businessName: cleanAnswers.businessName,
+    pagePath: "/ai-visibility-pilot.html", formType: body.formType, enquiryType,
+    preferredTime, timezone,
+    name, email, phone, businessName: cleanAnswers.businessName,
     city: market, businessType: role, category: "AI visibility",
     leadSource: cleanAnswers.leadSource, mainProblem: cleanAnswers.helpNeeded,
     answers: cleanAnswers, allQuestionnaireAnswers: cleanAnswers,
@@ -98,7 +127,7 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
       campaign: utm.utm_campaign || "", content: utm.utm_content || "", term: utm.utm_term || "" },
     utmSource: utm.utm_source || "", utmMedium: utm.utm_medium || "", utmCampaign: utm.utm_campaign || "",
     utmContent: utm.utm_content || "", utmTerm: utm.utm_term || "", ...utm,
-    consentStatus: "snapshot_request_consent_v1", consent: "snapshot_request_consent_v1",
+    consentStatus, consent: consentStatus,
     notificationEmail: options.notificationEmail || null, leadGoogleSheetUrl: options.sheetUrl || null
   };
   const controller = new AbortController();
@@ -113,10 +142,12 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
     if (!response.ok || acknowledgement.ok !== true) {
       return json({ ok: false, message: "Could not confirm receipt. Please retry or email us." }, 502);
     }
+    receipts.set(requestId, { fingerprint, accepted: true, expires: Date.now() + ttl });
     return json({ ok: true, duplicate: acknowledgement.duplicate === true, requestId }, 200);
   } catch {
     return json({ ok: false, message: "Could not confirm receipt. Please retry or email us." }, controller.signal.aborted ? 504 : 502);
   } finally {
     clearTimeout(timeout);
+    if (!receipts.get(requestId)?.accepted) receipts.delete(requestId);
   }
 }
