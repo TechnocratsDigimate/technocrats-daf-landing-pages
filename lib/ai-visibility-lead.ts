@@ -139,7 +139,11 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
     });
     // HTTP 200 alone is not evidence of successful handling (e.g. login/error HTML).
     const acknowledgement = record(await response.json().catch(() => null));
-    if (!response.ok || acknowledgement.ok !== true) {
+    // Existing DAF receiver returns {success:true}; newer receivers use {ok:true}.
+    // Both require explicit positive acknowledgement; any explicit rejection wins.
+    const accepted = acknowledgement.ok !== false && acknowledgement.success !== false &&
+      (acknowledgement.ok === true || acknowledgement.success === true);
+    if (!response.ok || !accepted) {
       return json({ ok: false, message: "Could not confirm receipt. Please retry or email us." }, 502);
     }
     receipts.set(requestId, { fingerprint, accepted: true, expires: Date.now() + ttl });
