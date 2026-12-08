@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { getAllPosts, getPostBySlug } from "@/lib/blog/posts";
+import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
+import { AuditCta } from "@/components/ai-visibility/AuditCta";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -270,6 +272,7 @@ export default async function BlogPostPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }}
       />
       <BrandHeader aiVisibility={isVisibility} />
+      {isVisibility && <AiVisibilityPixel contentId={`blog-${post.slug}`} name={post.title} />}
 
       <article className={`mx-auto ${isVisibility ? "max-w-4xl pt-12 md:pt-16" : "max-w-7xl pt-32 md:pt-40"} px-5 pb-20`}>
         {/* Breadcrumb */}
@@ -351,6 +354,8 @@ export default async function BlogPostPage({ params }: Props) {
             </ol>
           </section>
         )}
+
+        {isVisibility && <AuditCta placement={post.slug} className="mt-12" />}
 
         {/* CTA */}
         <div className="mt-16 rounded-2xl border border-gold/20 bg-gold/5 p-8 text-center">

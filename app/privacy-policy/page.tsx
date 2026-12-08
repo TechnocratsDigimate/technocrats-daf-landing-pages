@@ -46,6 +46,7 @@ const policySections = [
     body: [
       "If you accept non-essential tracking, we may use cookies, Google Tag Manager, Google Analytics 4, Meta Pixel, remarketing or retargeting tools, advertising tags, and related performance tools.",
       "These tools may receive anonymous behavioral events such as PageView, FormStarted, StepCompleted, FormAbandoned, LeadSubmitted, ThankYouPageView, WhatsAppClicked, and BookingClicked. Form abandonment events do not include form answers, name, phone, email, business name, budget, or other typed personal details.",
+      "On our AI Visibility hub, guides and AI Visibility blog articles, accepting non-essential tracking also lets Meta Pixel receive PageView and ViewContent events that identify which guide was viewed (for example, an identifier beginning tdx-aiv-edu-). We may use these events to measure our advertising and to build advertising audiences of guide readers. These events contain no form answers or contact details.",
       "If you reject non-essential tracking, we do not intentionally fire Google Analytics 4, Google Tag Manager marketing or analytics events, Meta Pixel, remarketing events, or anonymous behavioral tracking events from these landing pages."
     ]
   },
@@ -95,7 +96,7 @@ export default function PrivacyPolicyPage() {
         <article className="mx-auto max-w-4xl">
           <p className="text-sm font-semibold uppercase tracking-[0.22em] text-gold">Privacy Policy</p>
           <h1 className="mt-4 text-4xl font-semibold leading-tight md:text-5xl">Technocrats Digimate Pvt Ltd Privacy Policy</h1>
-          <p className="mt-5 text-slate-400">Effective Date: 01/04/2026</p>
+          <p className="mt-5 text-slate-400">Effective Date: 01/04/2026 · Last updated: 8 December 2026</p>
           <div className="mt-8 space-y-7 text-base leading-8 text-slate-300">
             <p>
               Technocrats Digimate Pvt Ltd respects your privacy and is committed to protecting the personal information you share through our website,
