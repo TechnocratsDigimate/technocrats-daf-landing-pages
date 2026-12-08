@@ -194,6 +194,8 @@
       niche: "ai_visibility", page: "ai-visibility-pilot", pagePath,
       formType: isDemo ? "ai_visibility_demo" : "ai_visibility_snapshot", contactConsent: fields.get("contactConsent") === "on",
       consentStatus: isDemo ? "demo_request_consent_v1" : "snapshot_request_consent_v1", requestId, utm,
+      // Optional promotional email opt-in, kept separate from the required request consent.
+      ...(isDemo ? {} : { marketingConsent: fields.get("marketingConsent") === "on" }),
       answers: {
         name: String(fields.get("name") || "").trim(),
         email: String(fields.get("email") || "").trim(),
@@ -201,7 +203,9 @@
         ...(isDemo ? { businessType: String(fields.get("businessType") || ""),
         preferredTime: String(fields.get("preferredTime") || "").trim(),
         timezone: String(fields.get("timezone") || "").trim(),
-        phone: String(fields.get("phone") || "").trim() } : {}),
+        phone: String(fields.get("phone") || "").trim() } : {
+          service: String(fields.get("service") || "").trim(),
+          market: String(fields.get("market") || "").trim() }),
         companyFax: String(fields.get("companyFax") || "")
       }
     };
@@ -228,6 +232,11 @@
       if (!isDemo) document.getElementById("form-intro").hidden = true;
       document.getElementById(isDemo ? "demo-reference" : "request-reference").textContent = requestId;
       const success = document.getElementById(isDemo ? "demo-success" : "success-panel");
+      if (!isDemo && result.waitlist === true) {
+        // Weekly capacity reached: the request is stored and queued, not accepted for this week.
+        document.getElementById("success-title").textContent = "You’re on the waitlist.";
+        document.getElementById("success-message").textContent = "This week’s free snapshots are fully booked. Your request is saved and we’ll email you when a slot opens, usually within a week.";
+      }
       success.hidden = false;
       success.focus();
       if (result.duplicate !== true) {

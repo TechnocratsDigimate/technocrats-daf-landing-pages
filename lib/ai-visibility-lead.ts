@@ -56,6 +56,9 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   const email = text(answers.email, 254);
   const website = websiteOrigin(answers.website);
   const market = text(answers.market, 160);
+  const service = text(answers.service, 120);
+  // Optional, separate from the required service-communication consent above.
+  const marketingConsent = body.marketingConsent === true ? "marketing_email_opt_in_v1" : "not_given";
   const role = text(answers.businessType || answers.role, 60);
   const phone = text(answers.phone, 32);
   const preferredTime = text(answers.preferredTime, 160);
@@ -74,6 +77,8 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
       (answers.phone !== undefined && answers.phone !== "" && (!phone || !/^[+()\d .-]{7,32}$/.test(phone))) ||
       ((isDemo || answers.businessType !== undefined || answers.role !== undefined) && !roles.has(role)) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
+      (answers.service !== undefined && answers.service !== "" && service.length < 2) ||
+      (body.marketingConsent !== undefined && typeof body.marketingConsent !== "boolean") ||
       (answers.companyFax !== undefined && answers.companyFax !== "")) {
     return json({ ok: false, message: "Check the required details and consent." }, 400);
   }
@@ -82,7 +87,7 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   for (const [key, value] of attempts) if (value.expires <= now) attempts.delete(key);
   for (const [key, value] of receipts) if (value.expires <= now) receipts.delete(key);
   const fingerprint = createHash("sha256").update(JSON.stringify({
-    name, email: email.toLowerCase(), website, role, phone, preferredTime, timezone, enquiryType
+    name, email: email.toLowerCase(), website, role, phone, preferredTime, timezone, enquiryType, service, market
   })).digest("hex");
   const receipt = receipts.get(requestId);
   if (receipt) {
@@ -110,7 +115,7 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   const cleanAnswers = {
     name, email, website, market, role, businessName: new URL(website).hostname,
     phone, preferredTime, timezone, enquiryType,
-    businessType: role, location: market,
+    businessType: role, location: market, service, marketingConsent,
     helpNeeded: isDemo ? "Free AI visibility strategy call — manual Google Meet confirmation" : "Free AI visibility snapshot",
     leadSource: "STEAL-001 " + enquiryType, requestId,
     contactConsent: consentStatus
@@ -148,7 +153,9 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
       return json({ ok: false, message: "Could not confirm receipt. Please retry or email us." }, 502);
     }
     receipts.set(requestId, { fingerprint, accepted: true, expires: Date.now() + ttl });
-    return json({ ok: true, duplicate: acknowledgement.duplicate === true, requestId }, 200);
+    // receiver-v3 stores over-capacity snapshot requests and flags them as waitlisted.
+    return json({ ok: true, duplicate: acknowledgement.duplicate === true, requestId,
+      ...(acknowledgement.waitlist === true ? { waitlist: true } : {}) }, 200);
   } catch {
     return json({ ok: false, message: "Could not confirm receipt. Please retry or email us." }, controller.signal.aborted ? 504 : 502);
   } finally {
