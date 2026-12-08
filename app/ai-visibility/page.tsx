@@ -4,6 +4,8 @@ import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { getAllPosts } from "@/lib/blog/posts";
 import { getPublishedAiArticles, getSupersededPaths } from "@/lib/ai-visibility-articles";
+import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
+import { AuditCta } from "@/components/ai-visibility/AuditCta";
 
 export const metadata: Metadata = {
   title: "AI Visibility for US Agencies: AEO, GEO & Audit Guides | TDX",
@@ -127,6 +129,8 @@ export default function AIVisibilityHub() {
         <p className="mt-4 leading-8 text-slate">Free Snapshot · $149 Diagnostic · $497 Implementation Sprint · custom managed services. Prices in USD. Scope, access, timing and applicable taxes are confirmed before paid work. No guarantee of rankings, AI citations or revenue.</p>
         <Link className="mt-3 inline-flex min-h-11 items-center font-bold underline underline-offset-4" href="/ai-visibility-pilot.html#pricing">Compare current service scope and pricing</Link>
       </section>
+      <AuditCta placement="hub" tone="light" className="mt-10" />
     </main><Footer />
+    <AiVisibilityPixel contentId="hub" name="AI Visibility hub" />
   </div>;
 }

@@ -100,3 +100,15 @@ Production evidence (`scripts/verify-organic.py`, 0 errors):
 ## Exact next action
 
 Owner: in Search Console, resubmit the sitemap and request indexing for the three article URLs, then record the date. Next Monday, run the weekly measurement procedure in `docs/steal-001-organic-growth.md`. Before any STEAL-001 Meta campaign, create the `content_category = ai_visibility` custom conversion (blocker 3).
+
+## 8 Dec 2026: consent-gated education pixel + $99 audit CTA (PR, not merged)
+
+Branch `claude/aiv-consent-pixel-audit-cta`. Awaiting founder approval; do not merge without it.
+
+- `public/assets/ai-visibility/aiv-pixel.js`: Meta Pixel 357870675925394 loads only after `td_tracking_consent=accepted`. One PageView + one ViewContent per page, `trackSingle`, autoConfig off, revoke on reject. ViewContent `content_ids` = `tdx-aiv-edu-<page>` (hub: `tdx-aiv-edu-hub`; blog: `tdx-aiv-edu-blog-<slug>`), `content_category` `ai_visibility_education`, no value.
+- Loaded on the 3 static guides (generator now adds a cookie panel + "Cookie preferences" footer button), `/ai-visibility` and the 3 AI Visibility blog posts. Not on the pilot, self-assessment or protected pages.
+- Audit audiences (URL contains `tdxlive.technocratsdigimate.com/ai-visibility-audit`) cannot match these pages.
+- $99 audit CTA added beside the free snapshot CTA (snapshot, $149 and $497 offers unchanged). UTMs: `utm_source=technocratsdigimate&utm_medium=referral&utm_campaign=aiv_education&utm_content=<page>_audit_cta`.
+- Privacy policy section 4: one added sentence on education-page Meta events.
+- Do NOT add a Meta PageView tag in GTM: it would duplicate these events.
+- Rollback: revert the merge commit on main; Hostinger auto-deploys main.

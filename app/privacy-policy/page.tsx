@@ -46,6 +46,7 @@ const policySections = [
     body: [
       "If you accept non-essential tracking, we may use cookies, Google Tag Manager, Google Analytics 4, Meta Pixel, remarketing or retargeting tools, advertising tags, and related performance tools.",
       "These tools may receive anonymous behavioral events such as PageView, FormStarted, StepCompleted, FormAbandoned, LeadSubmitted, ThankYouPageView, WhatsAppClicked, and BookingClicked. Form abandonment events do not include form answers, name, phone, email, business name, budget, or other typed personal details.",
+      "On our AI Visibility hub, guides and AI Visibility blog articles, accepting non-essential tracking also lets Meta Pixel receive PageView and ViewContent events that identify which guide was viewed (for example, an identifier beginning tdx-aiv-edu-). We may use these events to measure our advertising and to build advertising audiences of guide readers. These events contain no form answers or contact details.",
       "If you reject non-essential tracking, we do not intentionally fire Google Analytics 4, Google Tag Manager marketing or analytics events, Meta Pixel, remarketing events, or anonymous behavioral tracking events from these landing pages."
     ]
   },
