@@ -96,7 +96,7 @@ export default function PrivacyPolicyPage() {
         <article className="mx-auto max-w-4xl">
           <p className="text-sm font-semibold uppercase tracking-[0.22em] text-gold">Privacy Policy</p>
           <h1 className="mt-4 text-4xl font-semibold leading-tight md:text-5xl">Technocrats Digimate Pvt Ltd Privacy Policy</h1>
-          <p className="mt-5 text-slate-400">Effective Date: 01/04/2026</p>
+          <p className="mt-5 text-slate-400">Effective Date: 01/04/2026 · Last updated: 8 December 2026</p>
           <div className="mt-8 space-y-7 text-base leading-8 text-slate-300">
             <p>
               Technocrats Digimate Pvt Ltd respects your privacy and is committed to protecting the personal information you share through our website,
