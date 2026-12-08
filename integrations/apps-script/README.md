@@ -26,3 +26,29 @@ Both are labelled internal QA / DO NOT CONTACT, use example.com, and preserve `q
 Run `node --test scripts/tests/lead-notifications.test.mjs` for mocked fixed-recipient, consent, quota, notification deduplication, failure isolation and 21-column compatibility checks. These tests are separate from the real delivery evidence above.
 
 The owner also approved restricting the Prospect Lists parent folder. Its public writer permission was removed through Drive; the lead sheet's permissions were re-read and showed only the owner. Two subsequent live requests reached rows 21–22, followed by the email-enabled requests above.
+
+## Version 3 (prepared, not deployed): snapshot intake, capacity and fulfilment
+
+`receiver-v3.gs` is a full replacement Code.gs built from the deployed Version 2 source. It keeps columns A–U and the `success:true` acknowledgement exactly as they are, leaves V–X (existing CRM columns) empty, and appends eight columns:
+
+| Col | Header | Written by receiver |
+|---|---|---|
+| Y | Intake status | `accepted`, `waitlist` or `qa` (snapshot leads only) |
+| Z | Delivery due | accepted snapshots: 3 business days after receipt (UTC date) |
+| AA | Main service | from the form |
+| AB | Target market | from the form |
+| AC | Marketing consent | `marketing_email_opt_in_v1` or `not_given` (separate from A–U consent) |
+| AD | Fulfilment status | `new` (accepted) / `waitlist` / `qa`; the operator updates it: `scoped`, `delivered`, `declined` |
+| AE | Delivered on | operator |
+| AF | $99 audit order | operator: order reference if the lead buys the paid audit |
+
+Capacity: at most **10 accepted snapshots per UTC week (Monday start)**. Further snapshot requests are still stored, marked `waitlist`, notified to the operator with a WAITLIST subject, and the page tells the visitor they are on the waitlist. Rows with `utm_source` `qa` or `tdx_qa` are marked `qa` and never consume capacity. The capacity check and append run under the script lock.
+
+Deploy (founder, in the Apps Script editor of the bound script):
+1. In Sheet1, type the eight headers above into Y1–AF1. Do not move or rename A–X.
+2. Copy the current editor Code.gs and CRM.gs somewhere safe (see "Preserve unpublished work").
+3. Paste `receiver-v3.gs` into Code.gs, then **Deploy → Manage deployments → edit the existing deployment → New version**. Do not create a new deployment: the receiver URL must not change.
+4. Submit one QA request from the pilot page with `?utm_source=qa` and accepted tracking; confirm a row with Y=`qa` and the notification email; delete the QA row.
+5. Restore the original editor draft as before.
+
+Until Version 3 is deployed, the page and API work unchanged: Version 2 ignores the new fields except inside the A–U answers JSON (column N), and never returns `waitlist`.

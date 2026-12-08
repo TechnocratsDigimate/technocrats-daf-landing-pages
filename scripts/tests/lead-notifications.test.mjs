@@ -28,3 +28,37 @@ test('production receiver preserves its 21-column contract and acknowledges stor
  const result=ctx.doPost({postData:{contents:JSON.stringify({...snapshot,name:'QA',email:'qa@example.com',utm:{utm_source:'qa',utm_campaign:'test'}})}});
  assert.equal(JSON.parse(result.raw).success,true);assert.equal(rows.length,1);assert.equal(rows[0].length,21);assert.equal(rows[0][2],'QA');assert.equal(rows[0][14],'qa');assert.equal(rows[0][16],'test');assert.equal(rows[0][20],snapshot.consent);
 });
+function receiverV3(existing=[]) {
+ const rows=[...existing], appended=[], sent=[];
+ const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(0,w))}),appendRow:row=>{appended.push(row);rows.push(row);}};
+ const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,
+  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})},
+  ContentService:{MimeType:{JSON:'application/json'},createTextOutput:raw=>({raw,setMimeType(){return this;}})}});
+ vm.runInContext(readFileSync(new URL('../../integrations/apps-script/receiver-v3.gs',import.meta.url),'utf8'),ctx);
+ ctx.notifyAiVisibilityLead_=b=>{sent.push(b);return 'sent';};
+ const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
+ return {post,appended,sent};
+}
+const v3lead=(utm={utm_source:'meta'})=>({...snapshot,funnelType:'ai_visibility',name:'Lead',email:'lead@example.com',utm,answers:{...snapshot.answers,service:'Roofing',location:'Austin, TX',marketingConsent:'marketing_email_opt_in_v1'}});
+test('receiver v3 keeps the A–U contract, leaves V–X empty and fills Y–AF for an accepted snapshot',()=>{
+ const x=receiverV3(); const ack=x.post(v3lead());
+ assert.equal(ack.success,true);assert.equal(ack.waitlist,undefined);assert.match(ack.deliveryDue,/^\d{4}-\d{2}-\d{2}$/);
+ const row=x.appended[0];assert.equal(row.length,32);assert.equal(row[2],'Lead');assert.equal(row[14],'meta');assert.equal(row[20],snapshot.consent);
+ assert.deepEqual([...row.slice(21,24)],['','','']);assert.equal(row[24],'accepted');assert.equal(row[26],'Roofing');assert.equal(row[27],'Austin, TX');assert.equal(row[28],'marketing_email_opt_in_v1');assert.equal(row[29],'new');
+ assert.equal(x.sent[0].intakeStatus_,'accepted');
+});
+test('receiver v3 waitlists the 11th snapshot of the week, ignoring QA, older and non-accepted rows',()=>{
+ const now=new Date(), old=new Date(now.getTime()-14*86400000);
+ const pad=(d,s)=>{const r=Array(32).fill('');r[0]=d;r[24]=s;return r;};
+ const existing=[...Array.from({length:9},()=>pad(now,'accepted')),pad(now,'qa'),pad(now,'waitlist'),pad(old,'accepted'),pad(now,'')];
+ const x=receiverV3(existing);
+ assert.equal(x.post(v3lead()).waitlist,undefined);
+ const ack=x.post(v3lead());assert.equal(ack.success,true);assert.equal(ack.waitlist,true);assert.equal(ack.deliveryDue,undefined);
+ assert.equal(x.appended[1][24],'waitlist');assert.equal(x.appended[1][25],'');assert.equal(x.appended[1][29],'waitlist');
+ const qa=x.post(v3lead({utm_source:'qa'}));assert.equal(qa.waitlist,undefined);assert.equal(x.appended[2][24],'qa');
+});
+test('receiver v3 leaves non-snapshot leads without intake values',()=>{
+ const x=receiverV3(); x.post({funnelType:'real_estate',name:'Other',answers:{}});
+ assert.equal(x.appended[0].length,32);assert.deepEqual([...x.appended[0].slice(24,30)],['','','','','','']);
+});

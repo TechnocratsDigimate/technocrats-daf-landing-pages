@@ -168,3 +168,39 @@ test("in-flight duplicate never reaches the receiver twice", async () => {
   finish(Response.json({ ok: true }));
   assert.equal((await first).status, 200);
 });
+
+test("snapshot service, market and optional marketing consent are forwarded separately from request consent", async () => {
+  const body = payload();
+  body.answers.service = "Roof replacement";
+  body.answers.market = "Austin, TX";
+  body.marketingConsent = true;
+  let delivered;
+  const ok = await submitAiVisibilityLead(body, request(), options(async (_url, init) => {
+    delivered = JSON.parse(init.body); return Response.json({ success: true });
+  }));
+  assert.equal(ok.status, 200);
+  assert.equal(delivered.answers.service, "Roof replacement");
+  assert.equal(delivered.answers.location, "Austin, TX");
+  assert.equal(delivered.answers.marketingConsent, "marketing_email_opt_in_v1");
+  assert.equal(delivered.consent, "snapshot_request_consent_v1");
+  const optedOut = payload();
+  let second;
+  await submitAiVisibilityLead(optedOut, request(), options(async (_url, init) => {
+    second = JSON.parse(init.body); return Response.json({ success: true });
+  }));
+  assert.equal(second.answers.marketingConsent, "not_given");
+  for (const mutate of [b => { b.marketingConsent = "yes"; }, b => { b.answers.service = "x"; }]) {
+    const bad = payload(); mutate(bad);
+    assert.equal((await submitAiVisibilityLead(bad, request(), options(noCall))).status, 400);
+  }
+});
+
+test("receiver waitlist acknowledgement reaches the page; anything else is omitted", async () => {
+  const waitlisted = await submitAiVisibilityLead(payload(), request(), options(async () => Response.json({ success: true, waitlist: true })));
+  assert.equal(waitlisted.status, 200);
+  assert.equal((await waitlisted.json()).waitlist, true);
+  const accepted = await submitAiVisibilityLead(payload(), request(), options(async () => Response.json({ success: true, waitlist: "true", deliveryDue: "x" })));
+  const json = await accepted.json();
+  assert.equal(json.waitlist, undefined);
+  assert.equal(json.deliveryDue, undefined);
+});

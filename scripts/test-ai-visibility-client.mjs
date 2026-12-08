@@ -8,7 +8,7 @@ import { test } from "node:test";
 // the real browser layout/form checks. No vendor requests or real lead writes.
 const code = readFileSync(new URL("../public/assets/ai-visibility/page.js", import.meta.url), "utf8");
 const gaLeads = h => h.context.window.dataLayer.filter(item => item[0] === "event" && item[1] === "generate_lead");
-function harness({ consent = null, duplicate = false, reject = false, pixel = false, now, referrer = "", stored = {}, query = "?utm_source=qa&utm_campaign=do-not-send@email.com" } = {}) {
+function harness({ consent = null, duplicate = false, reject = false, waitlist = false, pixel = false, now, referrer = "", stored = {}, query = "?utm_source=qa&utm_campaign=do-not-send@email.com" } = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -30,7 +30,8 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
   const values = new Map(Object.entries({
     name: "Synthetic QA", email: "qa@example.com", website: "https://example.com/private?q=hidden",
     businessType: "Marketing / SEO agency", preferredTime: "Tuesday 10 AM",
-    timezone: "America/New_York", companyFax: "", contactConsent: "on"
+    timezone: "America/New_York", companyFax: "", contactConsent: "on",
+    service: "Roof replacement", market: "Austin, TX"
   }));
   const context = {
     ...(now ? { Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } } } : {}),
@@ -53,7 +54,7 @@ function harness({ consent = null, duplicate = false, reject = false, pixel = fa
       if (url.includes("/config")) return Response.json({ gtmId: "GTM-TEST", metaPixelId: pixel ? "1234567890" : null, ga4Id: "G-TEST" });
       const body = JSON.parse(init.body);
       return reject ? Response.json({ ok: false }, { status: 502 }) :
-        Response.json({ ok: true, duplicate, requestId: body.requestId });
+        Response.json({ ok: true, duplicate, requestId: body.requestId, ...(waitlist ? { waitlist: true } : {}) });
     }
   };
   vm.runInNewContext(code, context);
@@ -203,4 +204,34 @@ test("article-to-form attribution survives internal navigation; unknown and deni
   for (const options of [{consent:"accepted",referrer:"https://chatgpt.com.evil.test/private"},{consent:"rejected",referrer:"https://google.com/search"}]) {
     const x=harness({...options,query:""}); await x.settle(); await x.submit(); assert.deepEqual(x.calls.find(c=>c.url==="/api/leads").body.utm,{});
   }
+});
+
+test("snapshot sends service, market and a separate optional marketing opt-in", async () => {
+  const h = harness();
+  await h.submit(); await h.settle();
+  const body = h.calls.find(call => call.url === "/api/leads").body;
+  assert.equal(body.answers.service, "Roof replacement");
+  assert.equal(body.answers.market, "Austin, TX");
+  assert.equal(body.contactConsent, true);
+  assert.equal(body.marketingConsent, false);
+  const opted = harness();
+  opted.values.set("marketingConsent", "on");
+  await opted.submit(); await opted.settle();
+  assert.equal(opted.calls.find(call => call.url === "/api/leads").body.marketingConsent, true);
+  const demo = harness();
+  await demo.submit(true); await demo.settle();
+  const demoBody = demo.calls.find(call => call.url === "/api/leads").body;
+  assert.equal("marketingConsent" in demoBody, false);
+  assert.equal(demoBody.answers.service, undefined);
+});
+
+test("full week shows the waitlist message instead of the accepted copy", async () => {
+  const h = harness({ waitlist: true });
+  await h.submit(); await h.settle();
+  assert.equal(h.element("success-panel").hidden, false);
+  assert.match(h.element("success-title").textContent, /waitlist/);
+  assert.match(h.element("success-message").textContent, /fully booked/);
+  const accepted = harness();
+  await accepted.submit(); await accepted.settle();
+  assert.equal(accepted.element("success-title").textContent, "");
 });
