@@ -43,7 +43,8 @@ const orgSchema = {
   description: "India-based performance marketing agency specialising in Meta Ads, Google Ads, lead generation and conversion tracking, and operator of TDX AI Visibility: evidence-led AI search visibility assessments for US businesses and agencies.",
   telephone: "+919467744000",
   email: "info@technocratsdigimate.com",
-  areaServed: ["IN", "US"],
+  // Markets served remotely from India. No offices outside India are claimed.
+  areaServed: ["IN", "US", "CA", "GB", "AU", "AE", "SA", "Europe", "Middle East"],
   knowsAbout: [
     "Performance marketing",
     "Meta Ads",
@@ -58,7 +59,7 @@ const orgSchema = {
     "@type": "ContactPoint",
     telephone: "+919467744000",
     contactType: "customer support",
-    areaServed: "IN",
+    areaServed: ["IN", "US", "CA", "GB", "AU", "AE", "SA", "Europe", "Middle East"],
     availableLanguage: ["English", "Hindi"],
   },
   sameAs: [

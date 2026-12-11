@@ -78,10 +78,11 @@ See `docs/tdx-2/AUDIT.md` (findings) and the "Progress" section below, updated p
 - [x] Production repository verified and documented
 - [x] Baseline inventory, screenshots, Lighthouse
 - [x] QA isolation flag + mock receiver
-- [ ] Design system ("Signal Editorial") and site shell
-- [ ] Homepage
-- [ ] Commercial pages
-- [ ] Enquiry journeys (international-ready)
-- [ ] SEO migration, sitemap, redirects
-- [ ] Automated tests, Lighthouse after, accessibility
-- [ ] After screenshots, final report, draft PR
+- [x] Design system ("Signal Editorial") and site shell (checkpoint 2, `cdbdb11`)
+- [x] Homepage (`2225322`)
+- [x] Commercial pages: agency partners, 7 services, work, products, about, contact (`2225322`)
+- [x] Enquiry journeys, international-ready: 4 journeys, 15 countries, USD/INR, E.164 phones (`2225322`)
+- [x] Security headers, /contact-us → /contact, sitemap (`afa5afc`)
+- [x] Unit tests, isolated form E2E, viewport sweep, Lighthouse after (`34039ce`)
+- [x] After screenshots in `screenshots/after/`, docs set, final report, draft PR (checkpoint 3)
+- [ ] Owner decisions listed in `FINAL-REPORT.md` → not deployable until those are made
