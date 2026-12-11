@@ -16,7 +16,22 @@ function aiArticleRedirects() {
 const nextConfig = {
   reactStrictMode: true,
   images: {
-    qualities: [75, 100]
+    qualities: [60, 75, 100]
+  },
+  async headers() {
+    // Baseline hardening (TDX 2.0). No script-src CSP yet: GTM, Meta Pixel and HubSpot need a tested policy first.
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+        ],
+      },
+    ];
   },
   async redirects() {
     return [
@@ -32,10 +47,11 @@ const nextConfig = {
       { source: "/index.html", destination: "/", permanent: true },
       { source: "/home", destination: "/", permanent: true },
       { source: "/home/", destination: "/", permanent: true },
-      { source: "/contact-us", destination: "/audit", permanent: true },
-      { source: "/contact-us/", destination: "/audit", permanent: true },
-      { source: "/testimonial", destination: "/#proof", permanent: true },
-      { source: "/testimonial/", destination: "/#proof", permanent: true },
+      // TDX 2.0: legacy contact URL now points at the indexable contact page (was the noindexed /audit).
+      { source: "/contact-us", destination: "/contact", permanent: true },
+      { source: "/contact-us/", destination: "/contact", permanent: true },
+      { source: "/testimonial", destination: "/work", permanent: true },
+      { source: "/testimonial/", destination: "/work", permanent: true },
       { source: "/search-engine-optimization", destination: "/services/performance-marketing-lead-generation", permanent: true },
       { source: "/search-engine-optimization/", destination: "/services/performance-marketing-lead-generation", permanent: true },
       // Duplicate blog slugs → canonical versions
