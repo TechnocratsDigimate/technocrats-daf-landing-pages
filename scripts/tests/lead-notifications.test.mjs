@@ -63,24 +63,26 @@ test('receiver v3 leaves non-snapshot leads without intake values',()=>{
  assert.equal(x.appended[0].length,32);assert.deepEqual([...x.appended[0].slice(24,30)],['','','','','','']);
 });
 function receiverV4(existing=[], opts={}) {
- const rows=[...existing], appended=[], sent=[], cache=new Map(), props={};
- const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w))}),appendRow:row=>{appended.push(row);rows.push(row);}};
- const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,
+ const rows=[...existing], appended=[], sent=[], cache=new Map(), props={...(opts.props||{})}, triggers=[];
+ const mail={fail:opts.mailFail||0, quota:opts.quota??100};
+ const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w)),setValue:v=>{rows[r-2][c-1]=v;}}),appendRow:row=>{const copy=[...row];appended.push(copy);rows.push(copy);}};
+ const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,Number,Array,
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
   CacheService:{getScriptCache:()=>({get:k=>opts.noCache?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v})},
-  MailApp:{getRemainingDailyQuota:()=>100,sendEmail:m=>sent.push(m)},
+  MailApp:{getRemainingDailyQuota:()=>mail.quota,sendEmail:m=>{if(mail.fail>0){mail.fail--;throw Error('Service invoked too many times');}sent.push(m);}},
+  ScriptApp:{getProjectTriggers:()=>triggers,deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),newTrigger:h=>({timeBased:()=>({everyMinutes:m=>({create:()=>triggers.push({h,m,getHandlerFunction:()=>h})})})})},
   SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})},
   ContentService:{MimeType:{JSON:'application/json'},createTextOutput:raw=>({raw,setMimeType(){return this;}})}});
  vm.runInContext(readFileSync(new URL('../../integrations/apps-script/receiver-v4.gs',import.meta.url),'utf8'),ctx);
  const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
- return {post,appended,sent};
+ return {post,appended,sent,rows,mail,props,triggers,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler()};
 }
 const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
 test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
  const x=receiverV4(); const first=x.post(tdxLead()); const again=x.post(tdxLead());
  assert.equal(first.success,true);assert.equal(first.duplicate,undefined);assert.equal(again.success,true);assert.equal(again.duplicate,true);
- assert.equal(x.appended.length,1);assert.equal(x.appended[0].length,33);assert.equal(x.appended[0][32],'1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed');
+ assert.equal(x.appended.length,1);assert.equal(x.appended[0].length,35);assert.equal(x.appended[0][32],'1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed');
  assert.equal(x.sent.length,1);
 });
 test('receiver v4 de-duplicates from the sheet when the cache has been evicted',()=>{
@@ -100,4 +102,52 @@ test('receiver v4 keeps the v3 A–AF contract for requests without an id',()=>{
  const x=receiverV4(); const ack=x.post(v3lead()); assert.equal(ack.success,true);
  const {requestId,...noId}=v3lead(); void requestId; x.post(noId);
  assert.equal(x.appended.length,2);assert.equal(x.appended[1][32],'');assert.equal(x.appended[1][24],'accepted');
+});
+
+// ── receiver v4 notification outbox ──
+const ago=(ms)=>new Date(Date.now()-ms);
+const JOURNEYS=['business','agency','ai','strategic'];
+const journeyLead=(j,i)=>({...tdxLead(`5${i}9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed`),formType:`tdx_${j}_enquiry`});
+test('receiver v4: every enquiry journey stores one row and sends one operator notification, recorded in AH',()=>{
+ const x=receiverV4();
+ JOURNEYS.forEach((j,i)=>x.post(journeyLead(j,i)));
+ JOURNEYS.forEach((j,i)=>x.post(journeyLead(j,i))); // client retries of every journey
+ assert.equal(x.rows.length,4,'one row per journey');assert.equal(x.sent.length,4,'one email per journey');
+ assert.deepEqual(x.rows.map(r=>r[33]),['sent','sent','sent','sent']);
+ assert.deepEqual(x.rows.map(r=>r[34]),JOURNEYS.map(j=>`tdx_${j}_enquiry`));
+ assert.deepEqual(x.sent.map(m=>m.subject),['[QA] TDX enquiry: Business growth','[QA] TDX enquiry: Agency / white-label','[QA] TDX enquiry: AI & automation','[QA] TDX enquiry: Strategic partnership']);
+});
+test('receiver v4: a failed notification keeps the stored row, is reconciled later and never emails twice',()=>{
+ const x=receiverV4([],{mailFail:1});
+ const ack=x.post(tdxLead());
+ assert.equal(ack.success,true,'lead acknowledged although mail failed');assert.equal(x.rows.length,1);assert.equal(x.rows[0][33],'failed x1');assert.equal(x.sent.length,0);
+ let r=x.reconcile();assert.equal(r.sent,1);assert.equal(x.rows[0][33],'sent');assert.equal(x.sent.length,1);
+ r=x.reconcile();assert.equal(r.checked,0,'sent rows are not retried');assert.equal(x.sent.length,1);
+});
+test('receiver v4: a row left pending by an interrupted request is picked up; a fresh pending row is left alone',()=>{
+ const row=(id,at,status)=>{const r=Array(35).fill('');r[0]=at;r[13]=JSON.stringify({name:'QA',email:'qa@example.com'});r[14]='qa';r[20]='contact_consent_accepted';r[32]=id;r[33]=status;r[34]='tdx_business_enquiry';return r;};
+ const x=receiverV4([row('6a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',ago(10*60000),'pending'),row('6b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',ago(10000),'pending')]);
+ const r=x.reconcile();assert.equal(r.sent,1);assert.equal(x.rows[0][33],'sent');assert.equal(x.rows[1][33],'pending');
+ assert.match(x.sent[0].body,/Reference: 6a9d6bcd/);
+});
+test('receiver v4: an id already notified is marked sent by the reconciler without a second email',()=>{
+ const x=receiverV4(); x.post(tdxLead()); x.rows[0][33]='failed x1'; // status write lost after a successful send
+ x.reconcile(); assert.equal(x.sent.length,1); assert.equal(x.rows[0][33],'sent');
+});
+test('receiver v4: repeated failures end as "dead xN" for manual follow-up; quota limits are retried without counting',()=>{
+ const x=receiverV4([],{mailFail:99}); x.post(tdxLead());
+ for(let i=0;i<6;i++) x.reconcile();
+ assert.equal(x.rows[0][33],'dead x5');assert.equal(x.sent.length,0);
+ const q=receiverV4([],{quota:0}); q.post(tdxLead('7a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
+ assert.equal(q.rows[0][33],'quota_limited'); q.reconcile(); q.reconcile(); assert.equal(q.rows[0][33],'quota_limited');
+ q.mail.quota=100; q.reconcile(); assert.equal(q.rows[0][33],'sent'); assert.equal(q.sent.length,1);
+});
+test('receiver v4: staging script properties prefix subjects and route to the configured inbox; requests cannot',()=>{
+ const x=receiverV4([],{props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa-inbox@technocratsdigimate.com'}});
+ x.post({...tdxLead(),notificationEmail:'attacker@example.com'});
+ assert.equal(x.sent[0].to,'qa-inbox@technocratsdigimate.com');assert.match(x.sent[0].subject,/^\[STAGING\] \[QA\] TDX enquiry/);
+});
+test('receiver v4: the reconciler trigger installs once',()=>{
+ const x=receiverV4(); x.install(); x.install();
+ assert.equal(x.triggers.length,1); assert.equal(x.triggers[0].h,'reconcileNotifications'); assert.equal(x.triggers[0].m,15);
 });

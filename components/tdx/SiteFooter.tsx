@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CookiePreferencesLink } from "@/components/CookiePreferencesLink";
+import { COMPANY } from "@/lib/site/company";
 import { BOOK_HREF } from "@/lib/site/nav";
 import { Wordmark } from "./SiteHeader";
 
@@ -84,9 +85,11 @@ export function SiteFooter() {
             <p>
               <a className="link-u hover:text-white" href="mailto:info@technocratsdigimate.com">info@technocratsdigimate.com</a>
               <span className="px-2">·</span>
-              <a className="link-u hover:text-white" href="tel:+919467744000">+91 94677 44000</a>
+              <a className="link-u hover:text-white" href={`tel:${COMPANY.usPhone.tel}`}>{COMPANY.usPhone.display}</a>
+              <span className="px-2">·</span>
+              <a className="link-u hover:text-white" href={COMPANY.whatsapp.href} rel="noopener" target="_blank">WhatsApp {COMPANY.whatsapp.display}</a>
             </p>
-            <p>© {new Date().getFullYear()} Technocrats Digimate Pvt. Ltd. · India-based, working with clients worldwide.</p>
+            <p>© {new Date().getFullYear()} {COMPANY.legalName} · CIN {COMPANY.cin}</p>
             <div className="[&_button]:min-h-9 [&_button]:text-tdx-mute [&_button:hover]:text-white">
               <CookiePreferencesLink />
             </div>

@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS, eventIdFor, leadFingerprint, settleLead, isRetryable } from "../lib/site/enquiry.ts";
-import { deliverOnce, markIntegrated, __resetLeadLedger, __simulateRestart } from "../lib/site/lead-ledger.ts";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { deliverOnce, __simulateRestart } from "../lib/site/lead-ledger.ts";
+import { enqueueIntegrations, drainOutbox, outboxStatus, requeueDead, housekeeping, BACKOFF_MS, MAX_ATTEMPTS, __configureOutbox, __resetOutbox } from "../lib/site/lead-outbox.ts";
+import { resolveDeployEnv, destinations } from "../lib/site/deploy-env.ts";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -122,7 +124,7 @@ test("only network, timeout, rate-limit and server errors are retried automatica
 });
 
 test("server ledger delivers concurrent and repeated requests with one id exactly once", async () => {
-  __resetLeadLedger();
+  __simulateRestart();
   let calls = 0;
   const deliver = async () => { calls++; await new Promise((r) => setTimeout(r, 20)); return { status: 200, body: { ok: true, duplicate: false } }; };
   const [x, y] = await Promise.all([deliverOnce("tdx-qa-0001-ledger", deliver), deliverOnce("tdx-qa-0001-ledger", deliver)]);
@@ -131,38 +133,148 @@ test("server ledger delivers concurrent and repeated requests with one id exactl
   assert.equal(x.body.ok, true); assert.equal(y.body.replayed, true); assert.equal(z.body.replayed, true);
 });
 
-test("server ledger lets a failed delivery be retried and dispatches integrations once", async () => {
-  __resetLeadLedger();
+test("server ledger lets a failed delivery be retried", async () => {
+  __simulateRestart();
   let calls = 0;
   const fail = async () => { calls++; return { status: 504, body: { ok: false } }; };
   const ok = async () => { calls++; return { status: 200, body: { ok: true, duplicate: true } }; };
   assert.equal((await deliverOnce("tdx-qa-0002-ledger", fail)).status, 504);
   assert.equal((await deliverOnce("tdx-qa-0002-ledger", ok)).body.ok, true);
   assert.equal(calls, 2);
-  assert.equal(markIntegrated("tdx-qa-0002-ledger"), true);
-  assert.equal(markIntegrated("tdx-qa-0002-ledger"), false);
 });
 
-test("integration claims survive a server restart, so HubSpot/CAPI dispatch at most once per id", () => {
-  __resetLeadLedger();
-  assert.equal(markIntegrated("tdx-qa-0003-ledger"), true);
-  __simulateRestart();
-  assert.equal(markIntegrated("tdx-qa-0003-ledger"), false, "claim reloaded from file after restart");
-  assert.equal(markIntegrated("tdx-qa-0004-ledger"), true, "other ids unaffected");
-  __simulateRestart();
-  assert.equal(markIntegrated("tdx-qa-0004-ledger"), false);
+// ── Deployment environment and destinations ──
+const PROD_ENV = { LEAD_WEBHOOK_URL: "https://prod.example/receiver", META_CAPI_ACCESS_TOKEN: "prod-token", NOTIFICATION_EMAIL: "ops@example.com" };
+
+test("deploy env: production only on the production hosts or when set explicitly", () => {
+  assert.equal(resolveDeployEnv("technocratsdigimate.com", {}), "production");
+  assert.equal(resolveDeployEnv("www.technocratsdigimate.com:443", {}), "production");
+  assert.equal(resolveDeployEnv("agreeable-blanchedalmond-ferret-42.hostingersite.com", {}), "staging");
+  assert.equal(resolveDeployEnv("127.0.0.1:3100", {}), "staging");
+  assert.equal(resolveDeployEnv("", {}), "staging");
+  assert.equal(resolveDeployEnv("anything", { TDX_DEPLOY_ENV: "production" }), "production");
+  assert.equal(resolveDeployEnv("technocratsdigimate.com", { TDX_DEPLOY_ENV: "staging" }), "staging");
 });
 
-test("integration claim file ignores malformed and expired lines and never stores unsafe ids", () => {
-  __resetLeadLedger();
-  const file = join(process.env.TDX_LEDGER_DIR, "integrated.log");
-  const old = Date.now() - 25 * 60 * 60 * 1000;
-  writeFileSync(file, `garbage\n${old} tdx-qa-expired\n${Date.now()} tdx-qa-live\n`);
-  __simulateRestart();
-  assert.equal(markIntegrated("tdx-qa-live"), false);
-  assert.equal(markIntegrated("tdx-qa-expired"), true, "expired claim (>24h) no longer blocks");
-  assert.equal(markIntegrated("bad id\n123 injected"), true);
-  assert.doesNotMatch(readFileSync(file, "utf8"), /injected/);
+test("production keeps its existing HubSpot, pixel and receiver destinations", () => {
+  const d = destinations("production", PROD_ENV);
+  assert.deepEqual(d.hubspot, { portalId: "246581458", formGuid: "92e3fb71-11c2-400b-bef9-0f5b26e4637c" });
+  assert.equal(d.capi.pixelId, "357870675925394");
+  assert.equal(d.capi.testEventCode, undefined);
+  assert.equal(d.webhookUrl, PROD_ENV.LEAD_WEBHOOK_URL);
+  assert.equal(destinations("production", {}).capi, null, "no CAPI without a token, as before");
+});
+
+test("a preview that inherits production variables reaches no production destination", () => {
+  const d = destinations("staging", PROD_ENV);
+  assert.equal(d.hubspot, null); assert.equal(d.capi, null); assert.equal(d.webhookUrl, undefined);
+  assert.equal(d.notificationEmail, undefined); assert.equal(d.sheetUrl, undefined);
+});
+
+test("staging destinations come only from *_STAGING variables and cannot point at production", () => {
+  const env = {
+    LEAD_WEBHOOK_URL_STAGING: "https://script.google.com/macros/s/staging/exec",
+    HUBSPOT_STAGING_PORTAL_ID: "99999999", HUBSPOT_STAGING_FORM_GUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    META_CAPI_STAGING_ACCESS_TOKEN: "t", META_CAPI_STAGING_PIXEL_ID: "111", META_CAPI_STAGING_TEST_EVENT_CODE: "TEST123",
+  };
+  const d = destinations("staging", env);
+  assert.equal(d.webhookUrl, env.LEAD_WEBHOOK_URL_STAGING);
+  assert.deepEqual(d.hubspot, { portalId: "99999999", formGuid: env.HUBSPOT_STAGING_FORM_GUID });
+  assert.deepEqual(d.capi, { pixelId: "111", token: "t", testEventCode: "TEST123" });
+  assert.equal(destinations("staging", { ...env, HUBSPOT_STAGING_PORTAL_ID: "246581458" }).hubspot, null, "production portal refused");
+  assert.equal(destinations("staging", { ...env, META_CAPI_STAGING_TEST_EVENT_CODE: "" }).capi, null, "staging CAPI needs a Test Events code");
+});
+
+// ── Durable delivery outbox ──
+function fakeProviders(script) {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    const next = script.length ? script.shift() : 200;
+    if (next === "throw") throw Object.assign(new Error("timeout"), { name: "AbortError" });
+    return new Response(next === 200 ? '{"ok":true}' : '{"error":"x"}', { status: next });
+  };
+  return { calls, fetchFn };
+}
+let clock = 1_800_000_000_000;
+const HS_JOB = { provider: "hubspot", env: "staging", target: { portalId: "99999999", formGuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }, body: { fields: [{ name: "email", value: "qa@example.com" }] } };
+const CAPI_JOB = { provider: "capi", env: "staging", target: { pixelId: "111", testEventCode: "TEST123" }, body: { data: [{ event_name: "Lead", event_id: "tdx-qa-capi" }] } };
+function outboxSetup(script) {
+  __resetOutbox();
+  clock = 1_800_000_000_000;
+  const p = fakeProviders(script);
+  __configureOutbox({ fetch: p.fetchFn, now: () => clock });
+  return p;
+}
+
+test("outbox: each lead id is claimed once, across restarts and repeated requests", async () => {
+  const p = outboxSetup([]);
+  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), true);
+  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), false);
+  __simulateRestart(); // in-process state gone; the claim is on disk
+  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), false);
+  assert.equal(enqueueIntegrations("bad id\n../x", [HS_JOB]), false, "unsafe ids refused");
+  await Promise.all([drainOutbox(), drainOutbox()]);
+  assert.equal(p.calls.length, 1, "one HubSpot request in total");
+  assert.equal(outboxStatus().pending, 0);
+});
+
+test("outbox: a failed provider request is retried with backoff until it succeeds", async () => {
+  const p = outboxSetup([503, "throw", 200]);
+  enqueueIntegrations("tdx-qa-0102-outbox", [HS_JOB]);
+  let r = await drainOutbox();
+  assert.deepEqual([r.sent, r.retried], [0, 1]);
+  r = await drainOutbox();
+  assert.equal(r.retried + r.sent, 0, "not due before backoff");
+  clock += BACKOFF_MS[0];
+  r = await drainOutbox(); assert.equal(r.retried, 1, "network error / timeout is retried");
+  __simulateRestart(); // a restart between attempts keeps the job
+  clock += BACKOFF_MS[1];
+  r = await drainOutbox(); assert.equal(r.sent, 1);
+  assert.equal(p.calls.length, 3);
+  assert.equal(outboxStatus().pending + outboxStatus().dead, 0);
+});
+
+test("outbox: permanent rejections and exhausted retries are kept for reconciliation, never dropped", async () => {
+  outboxSetup([400]);
+  enqueueIntegrations("tdx-qa-0103-outbox", [HS_JOB]);
+  await drainOutbox();
+  let st = outboxStatus();
+  assert.equal(st.dead, 1); assert.equal(st.deadJobs[0].lastStatus, 400);
+  assert.equal(requeueDead("tdx-qa-0103-outbox", "hubspot"), true);
+  const r = await drainOutbox(); assert.equal(r.sent, 1, "operator re-queue delivers it");
+
+  outboxSetup(Array(MAX_ATTEMPTS).fill(500));
+  enqueueIntegrations("tdx-qa-0104-outbox", [HS_JOB]);
+  for (let i = 0; i < MAX_ATTEMPTS; i++) { await drainOutbox(); clock += 25 * 3_600_000; }
+  st = outboxStatus();
+  assert.equal(st.dead, 1); assert.equal(st.deadJobs[0].attempts, MAX_ATTEMPTS);
+});
+
+test("outbox: CAPI uses the test event code and the token is never written to disk", async () => {
+  process.env.META_CAPI_STAGING_ACCESS_TOKEN = "secret-staging-token";
+  const p = outboxSetup([503, 200]);
+  enqueueIntegrations("tdx-qa-0105-outbox", [CAPI_JOB]);
+  await drainOutbox();
+  const dir = join(process.env.TDX_LEDGER_DIR, "jobs");
+  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, f), "utf8"), /secret-staging-token/);
+  clock += BACKOFF_MS[0]; await drainOutbox();
+  assert.equal(p.calls.length, 2);
+  assert.match(p.calls[1].url, /graph\.facebook\.com\/v19\.0\/111\/events\?access_token=secret-staging-token/);
+  assert.equal(p.calls[1].body.test_event_code, "TEST123");
+  assert.equal(p.calls[1].body.data[0].event_id, "tdx-qa-capi", "same event id on every attempt, so Meta deduplicates");
+  delete process.env.META_CAPI_STAGING_ACCESS_TOKEN;
+});
+
+test("outbox: personal data in undelivered jobs is removed after the retention period", async () => {
+  outboxSetup([400]);
+  enqueueIntegrations("tdx-qa-0106-outbox", [HS_JOB]);
+  await drainOutbox();
+  clock += 8 * 24 * 3_600_000;
+  housekeeping();
+  const dir = join(process.env.TDX_LEDGER_DIR, "jobs");
+  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, f), "utf8"), /qa@example\.com/);
+  assert.equal(enqueueIntegrations("tdx-qa-0106-outbox", [HS_JOB]), true, "expired claim no longer blocks");
 });
 
 test("every calculator currency formats correctly and has valid slider ranges", () => {

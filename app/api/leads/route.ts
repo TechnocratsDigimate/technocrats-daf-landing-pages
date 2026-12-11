@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
-import { type LedgerResult, deliverOnce, markIntegrated } from "@/lib/site/lead-ledger";
+import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
+import { type Destinations, destinations, requestHost, resolveDeployEnv } from "@/lib/site/deploy-env";
+import { type NewJob, drainOutbox, enqueueIntegrations } from "@/lib/site/lead-outbox";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -11,9 +13,10 @@ function sha256(value: string): string {
 // ─── GET: health / method-check ───────────────────────────────────────────────
 // Browsers and uptime monitors hit this URL via GET.
 // Return 405 so Hostinger's reverse proxy gets a valid HTTP response (not 503).
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // deployEnv shows which destination set this deployment resolves to (no destination ids or secrets).
   return NextResponse.json(
-    { ok: false, message: "Use POST to submit leads." },
+    { ok: false, message: "Use POST to submit leads.", deployEnv: resolveDeployEnv(requestHost(request.headers)) },
     { status: 405 }
   );
 }
@@ -52,7 +55,7 @@ function flattenAnswer(value: string | string[] | undefined): string {
   return value || "";
 }
 
-function buildLeadPayload(body: LeadRequest) {
+function buildLeadPayload(body: LeadRequest, dest: Destinations) {
   const answers = body.answers || {};
   const utm = body.utm || {};
 
@@ -100,8 +103,8 @@ function buildLeadPayload(body: LeadRequest) {
     consentStatus: body.consentStatus || "contact_consent_accepted",
     consent: body.consentStatus || "contact_consent_accepted",
     page: body.page || "",
-    notificationEmail: process.env.NOTIFICATION_EMAIL || null,
-    leadGoogleSheetUrl: process.env.LEAD_GOOGLE_SHEET_URL || null
+    notificationEmail: dest.notificationEmail || null,
+    leadGoogleSheetUrl: dest.sheetUrl || null
   };
 }
 
@@ -115,14 +118,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, message: "Invalid request payload." }, { status: 400 });
   }
 
+  // Destinations for this deployment: production keeps its existing ones; any other host (PR preview,
+  // staging) reaches only *_STAGING destinations and never falls back to production.
+  const dest = destinations(resolveDeployEnv(requestHost(request.headers)));
+
   // Isolated snapshot flow: validated contact consent and acknowledged routing.
   // Existing funnels continue through their unchanged handler below.
   if (body?.niche === "ai_visibility" || body?.formType === "ai_visibility_snapshot" ||
       body?.page === "ai-visibility-pilot") {
     return submitAiVisibilityLead(body, request, {
-      webhookUrl: process.env.LEAD_WEBHOOK_URL,
-      notificationEmail: process.env.NOTIFICATION_EMAIL,
-      sheetUrl: process.env.LEAD_GOOGLE_SHEET_URL
+      webhookUrl: dest.webhookUrl,
+      notificationEmail: dest.notificationEmail,
+      sheetUrl: dest.sheetUrl
     });
   }
 
@@ -154,68 +161,85 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, message: "Check your contact details and consent, then try again." }, { status: 400 });
     }
   }
-  const payload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body);
+  const payload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body, dest);
 
   // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
   // Meta CAPI so test submissions reach only the configured (mock) webhook.
   const qaIsolated = process.env.LEADS_QA_ISOLATION === "true";
 
-  function sendIntegrations() {
-    // HubSpot Forms API — fire and forget, never blocks lead submission
-    const HS_PORTAL_ID = "246581458";
-    const HS_FORM_GUID = "92e3fb71-11c2-400b-bef9-0f5b26e4637c";
-    const nameParts = (payload.name || "").trim().split(/\s+/);
-    const hsFields: { name: string; value: string }[] = [
-      { name: "firstname", value: nameParts[0] || "" },
-      { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
-      { name: "phone", value: payload.phone || "" },
-    ];
-    if (payload.email) hsFields.push({ name: "email", value: payload.email });
-    if (payload.city) hsFields.push({ name: "city", value: payload.city });
-
-    if (!qaIsolated) fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fields: hsFields }),
-      cache: "no-store",
-    }).catch((err) => console.error("[/api/leads] HubSpot form submission failed.", err));
-
-    // Meta Conversions API — server-side Lead event (fire and forget)
-    const CAPI_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
-    const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
-    if (CAPI_TOKEN && !qaIsolated && (!isTdxEnquiry || analyticsConsent)) {
+  function integrationJobs(): NewJob[] {
+    if (qaIsolated) return [];
+    const jobs: NewJob[] = [];
+    // HubSpot Forms API: destination from the deployment's environment (see lib/site/deploy-env.ts).
+    if (dest.hubspot) {
+      const nameParts = (payload.name || "").trim().split(/\s+/);
+      const hsFields: { name: string; value: string }[] = [
+        { name: "firstname", value: nameParts[0] || "" },
+        { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
+        { name: "phone", value: payload.phone || "" },
+      ];
+      if (payload.email) hsFields.push({ name: "email", value: payload.email });
+      if (payload.city) hsFields.push({ name: "city", value: payload.city });
+      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields: hsFields } });
+    }
+    // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
+    if (dest.capi && (!isTdxEnquiry || analyticsConsent)) {
       const userData: Record<string, string> = {};
       if (payload.email) userData.em = sha256(payload.email);
       if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
-
-      const capiPayload = {
-        data: [
-          {
-            event_name: "Lead",
-            // Same id as the browser Pixel Lead event, so Meta counts one conversion, not two.
-            ...(leadEventId ? { event_id: leadEventId } : {}),
-            event_time: Math.floor(Date.now() / 1000),
-            action_source: "website",
-            event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
-            user_data: userData,
-            custom_data: {
-              niche: payload.niche,
-              funnel_type: payload.funnelType,
+      jobs.push({
+        provider: "capi",
+        env: dest.env,
+        target: { pixelId: dest.capi.pixelId, ...(dest.capi.testEventCode ? { testEventCode: dest.capi.testEventCode } : {}) },
+        body: {
+          data: [
+            {
+              event_name: "Lead",
+              // Same id as the browser Pixel Lead event, so Meta counts one conversion, not two.
+              ...(leadEventId ? { event_id: leadEventId } : {}),
+              event_time: Math.floor(Date.now() / 1000),
+              action_source: "website",
+              event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
+              user_data: userData,
+              custom_data: { niche: payload.niche, funnel_type: payload.funnelType },
             },
-          },
-        ],
-      };
+          ],
+        },
+      });
+    }
+    return jobs;
+  }
 
-      fetch(`https://graph.facebook.com/v19.0/${PIXEL_ID}/events?access_token=${CAPI_TOKEN}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(capiPayload),
-        cache: "no-store",
-      }).catch((err) => console.error("[/api/leads] Meta CAPI event failed.", err));
+  // Direct, unretried send: the existing behaviour for the legacy audit funnels (no event id), and the
+  // fallback if the outbox directory cannot be written.
+  function sendDirect(jobs: NewJob[]) {
+    for (const job of jobs) {
+      const url = job.provider === "hubspot"
+        ? `https://api.hsforms.com/submissions/v3/integration/submit/${job.target.portalId}/${job.target.formGuid}`
+        : `https://graph.facebook.com/v19.0/${job.target.pixelId}/events?access_token=${dest.capi?.token ?? ""}`;
+      const body = job.provider === "capi" && job.target.testEventCode ? { ...job.body, test_event_code: job.target.testEventCode } : job.body;
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
+        .catch((err) => console.error(`[/api/leads] ${job.provider} delivery failed.`, err));
     }
   }
 
-  if (!isTdxEnquiry) sendIntegrations();
+  // TDX enquiries: claim the event id once (durable, cross-restart) and hand delivery to the outbox, which
+  // retries failed provider requests and keeps undeliverable ones for reconciliation.
+  function dispatchIntegrations(): boolean {
+    const jobs = integrationJobs();
+    if (!leadEventId) { sendDirect(jobs); return true; }
+    try {
+      if (!enqueueIntegrations(leadEventId, jobs)) return false;
+      void drainOutbox();
+      return true;
+    } catch (err) {
+      console.error("[/api/leads] outbox unavailable; sending without retry.", err);
+      sendDirect(jobs);
+      return true;
+    }
+  }
+
+  if (!isTdxEnquiry) sendDirect(integrationJobs());
 
   // TDX enquiries carry a client eventId: forward it as the receiver's requestId (UUID form), so the
   // receiver can de-duplicate durably, and route delivery through the idempotency ledger.
@@ -224,10 +248,11 @@ export async function POST(request: NextRequest) {
   const result = (b: Record<string, unknown>, init?: { status: number }): LedgerResult => ({ status: init?.status ?? 200, body: b });
 
   async function deliver(): Promise<LedgerResult> {
-    if (!process.env.LEAD_WEBHOOK_URL) {
+    if (!dest.webhookUrl) {
       console.error(
-        "[/api/leads] LEAD_WEBHOOK_URL is not set. " +
-        "Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
+        dest.env === "production"
+          ? "[/api/leads] LEAD_WEBHOOK_URL is not set. Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
+          : "[/api/leads] Staging deployment: LEAD_WEBHOOK_URL_STAGING is not set, so no lead is stored (production is never used from staging)."
       );
       return result(
         { ok: false, error: "LEAD_WEBHOOK_URL missing", message: "Lead webhook is not configured. Contact the site admin." },
@@ -242,7 +267,7 @@ export async function POST(request: NextRequest) {
 
       let webhookResponse: Response;
       try {
-        webhookResponse = await fetch(process.env.LEAD_WEBHOOK_URL, {
+        webhookResponse = await fetch(dest.webhookUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(webhookPayload),
@@ -282,9 +307,9 @@ export async function POST(request: NextRequest) {
             { status: 502 }
           );
         }
-        // With an eventId the ledger decides: a receiver "duplicate" whose integrations this process
-        // never dispatched (acknowledgement lost on the first attempt) is dispatched exactly once.
-        if (leadEventId ? markIntegrated(leadEventId) : !duplicate) sendIntegrations();
+        // With an eventId the durable claim decides: a receiver "duplicate" whose integrations were never
+        // enqueued (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
+        if (leadEventId || !duplicate) dispatchIntegrations();
       }
 
       return result({ ok: true, duplicate });

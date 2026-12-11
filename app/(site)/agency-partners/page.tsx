@@ -35,7 +35,7 @@ const FAQ = [
   ["Will my clients know you exist?", "Not unless you want them to. Deliverables, reports and documents carry your branding. We do not contact your clients directly unless you ask us to."],
   ["How is pricing structured?", "Per project or monthly retainer, quoted per scope after the fit call. We do not publish a rate card because scopes vary."],
   ["Do you sign NDAs?", "Yes. We are happy to sign your NDA or provide ours before any client details are shared."],
-  ["Which agencies is this for?", "Marketing, creative, video and web development agencies, independent consultants and technology implementation partners, in India or internationally."],
+  ["Which agencies is this for?", "Marketing, creative, video and web development agencies, independent consultants and and technology implementation partners."],
   ["Do you need logins to client ad accounts?", "For managed campaigns, access is granted through business manager partner permissions, never shared passwords. AEO/GEO audits need no account access."],
 ];
 
@@ -126,7 +126,7 @@ export default function AgencyPartnersPage() {
             <Kicker tone="signal">How it works</Kicker>
             <h2 className="t-h2 mt-5 max-w-[12ch]">From first call to <span className="t-serif">steady capacity.</span></h2>
             <ul className="mt-10 space-y-4 text-tdx-mist">
-              {["Confidential: NDA on request, no client contact unless asked", "Agency-branded reports and deliverables", "Flexible: per project or retainer", "India-based team, remote delivery across time zones"].map((x) => (
+              {["Confidential: NDA on request, no client contact unless asked", "Agency-branded reports and deliverables", "Flexible: per project or retainer", "Remote delivery across time zones"].map((x) => (
                 <li className="flex gap-3" key={x}><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-tdx-signal" />{x}</li>
               ))}
             </ul>

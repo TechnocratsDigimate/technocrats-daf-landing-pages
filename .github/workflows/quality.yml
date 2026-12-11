@@ -35,3 +35,4 @@ jobs:
         with:
           node-version: "22.18.0"
       - run: node scripts/test-tdx-site.mjs
+      - run: node --test scripts/tests/lead-notifications.test.mjs

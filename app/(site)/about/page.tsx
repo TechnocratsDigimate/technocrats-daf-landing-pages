@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Container, JsonLd, Kicker, SITE, breadcrumbLd } from "@/components/tdx/Primitives";
+import { COMPANY } from "@/lib/site/company";
 
 const TITLE = "About Technocrats Digimate | AI-Powered Growth and Technology Company";
-const DESC = "Technocrats Digimate Pvt. Ltd. is an India-based growth and technology company, founded by Gautam Punj, combining performance marketing, AI automation and creative production.";
+const DESC = "Technocrats Digimate is a global performance marketing and AI automation company, founded by Gautam Punj, that connects paid media, automation and creative production.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -14,12 +15,12 @@ export const metadata: Metadata = {
 };
 
 const FACTS: [string, string][] = [
-  ["Legal name", "Technocrats Digimate Pvt. Ltd."],
+  ["Legal name", COMPANY.legalName],
+  ["CIN", COMPANY.cin],
   ["Founder", "Gautam Punj"],
-  ["Based in", "India"],
-  ["Serves", "India and international clients, remotely"],
+  ["Delivery", "Remote-first, across time zones"],
   ["Divisions", "TDX Growth · TDX Intelligence · TDX Creative"],
-  ["Contact", "info@technocratsdigimate.com"],
+  ["Contact", COMPANY.email],
 ];
 
 const PRINCIPLES: [string, string][] = [

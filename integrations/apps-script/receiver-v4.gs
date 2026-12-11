@@ -1,11 +1,21 @@
-// receiver-v4: receiver-v3 plus durable request de-duplication and TDX 2.0 enquiry notifications.
-// PREPARED, NOT DEPLOYED. Deploy as a new version of the existing deployment (URL must not change).
+// receiver-v4: receiver-v3 plus durable request de-duplication, TDX 2.0 enquiry notifications and a
+// notification outbox with reconciliation.
+// PREPARED, NOT DEPLOYED TO PRODUCTION. Staging: install in a new script bound to the isolated QA staging
+// sheet (see README "Version 4 staging"). Production: deploy as a new version of the existing deployment
+// (URL must not change).
 // AG (column 33) "Request ID" stores the website's requestId. A request whose id is already stored
 // is acknowledged as {success:true, duplicate:true} without a second row or a second notification.
 // Columns A–U keep the v2 21-column contract. V–X are existing CRM columns and are left blank here.
 // New columns (add these headers to Sheet1 row 1 before deploying):
 //   Y Intake status | Z Delivery due | AA Main service | AB Target market | AC Marketing consent
 //   AD Fulfilment status | AE Delivered on | AF $99 audit order | AG Request ID (v4)
+//   AH Notification status (v4) | AI Form type (v4)
+// Notification outbox: every new row is written with AH "pending". After the row is stored the operator
+// notification is attempted and AH becomes "sent", "not_applicable", "quota_limited" or "failed xN".
+// reconcileNotifications() (15-minute time trigger, installed by installNotificationReconciler) retries
+// rows left "pending", "busy", "quota_limited" or "failed xN"; after MAX_NOTIFY_ATTEMPTS failures the row
+// is marked "dead xN" for manual follow-up. A notified request id is recorded before the status cell is
+// updated, so a retry never sends a second email for the same request.
 const SHEET_NAME = "Sheet1";
 const SNAPSHOT_WEEKLY_CAPACITY = 10;     // accepted free snapshots per ISO week (Monday 00:00 UTC)
 const SNAPSHOT_DELIVERY_BUSINESS_DAYS = 3;
@@ -13,6 +23,41 @@ const INTAKE_COLUMN = 25;                // Y
 const REQUEST_ID_COLUMN = 33;            // AG
 const REQUEST_ID_SCAN_ROWS = 5000;       // recent rows checked when the cache misses
 const REQUEST_ID_CACHE_SECONDS = 21600;  // CacheService maximum (6 h)
+const NOTIFY_STATUS_COLUMN = 34;         // AH
+const FORM_TYPE_COLUMN = 35;             // AI
+const MAX_NOTIFY_ATTEMPTS = 5;
+const NOTIFY_DAILY_CAP = 50;
+const NOTIFIED_IDS_KEPT = 1000;
+const RECONCILE_SCAN_ROWS = 500;
+const RECONCILE_MIN_AGE_MS = 2 * 60 * 1000;
+
+// Owner-set script properties (Project Settings > Script properties), never taken from a request:
+//   RECEIVER_ENV = "staging" prefixes every notification subject with [STAGING].
+//   NOTIFY_TO    = operator inbox (default below).
+function receiverEnv_() {
+  return String(PropertiesService.getScriptProperties().getProperty("RECEIVER_ENV") || "production").toLowerCase();
+}
+function notifyTo_() {
+  return PropertiesService.getScriptProperties().getProperty("NOTIFY_TO") || "gautam.punj@technocratsdigimate.com";
+}
+function subjectPrefix_() {
+  return receiverEnv_() === "staging" ? "[STAGING] " : "";
+}
+
+// Shared notification state: a daily counter and a rolling list of notified request ids (kept across days,
+// so a reconciliation retry on a later day cannot send a second email). Call only under the script lock.
+function notificationState_() {
+  const props = PropertiesService.getScriptProperties();
+  const today = new Date().toISOString().slice(0, 10);
+  const s = JSON.parse(props.getProperty("TDX_NOTIFICATION_OUTBOX_STATE") || "{}");
+  return { day: s.day === today ? s.day : today, count: s.day === today ? (s.count || 0) : 0, ids: Array.isArray(s.ids) ? s.ids : [] };
+}
+function recordNotified_(state, id) {
+  state.count++;
+  state.ids.push(id);
+  if (state.ids.length > NOTIFIED_IDS_KEPT) state.ids = state.ids.slice(-NOTIFIED_IDS_KEPT);
+  PropertiesService.getScriptProperties().setProperty("TDX_NOTIFICATION_OUTBOX_STATE", JSON.stringify(state));
+}
 
 function validRequestId_(id) {
   return /^[A-Za-z0-9-]{8,64}$/.test(String(id || ""));
@@ -90,16 +135,21 @@ function doPost(e) {
       "", "", "",                                   // V–X existing CRM columns, untouched
       intake, due, answers.service || "", answers.location || "",
       answers.marketingConsent || "", isSnapshot ? (intake === "accepted" ? "new" : intake) : "", "", "",
-      requestId                                     // AG Request ID (v4)
+      requestId,                                    // AG Request ID (v4)
+      "pending",                                    // AH Notification status (v4)
+      String(body.formType || "")                   // AI Form type (v4)
     ];
     sheet.appendRow(row);
+    const rowIndex = sheet.getLastRow();           // read under the lock: this request's row
     if (requestId) CacheService.getScriptCache().put("rid:" + requestId, "1", REQUEST_ID_CACHE_SECONDS);
     lock.releaseLock(); locked = false;
     body.intakeStatus_ = intake; body.deliveryDue_ = due;
-    try { console.log("TDX notification status: " + notifyAiVisibilityLead_(body)); }
-    catch (notificationError) { console.error("TDX notification failed after lead storage."); }
-    try { console.log("TDX enquiry notification status: " + notifyTdxEnquiry_(body)); }
-    catch (notificationError) { console.error("TDX notification failed after lead storage."); }
+    // The lead is stored. A notification problem never fails the request; it stays in the outbox (AH).
+    let status = "failed";
+    try { status = notifyBody_(body); } catch (notificationError) { status = "failed"; }
+    try { sheet.getRange(rowIndex, NOTIFY_STATUS_COLUMN).setValue(outboxStatus_(status, 0)); }
+    catch (statusError) { console.error("Notification status not recorded; the reconciler will re-check row " + rowIndex); }
+    console.log("TDX notification status: " + status);
     const ack = { success: true, message: "Lead stored successfully" };
     if (intake === "waitlist") ack.waitlist = true;
     if (due) ack.deliveryDue = due;
@@ -125,15 +175,12 @@ function notifyAiVisibilityLead_(body) {
     return 'not_applicable';
   }
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return 'busy';
+  if (!lock.tryLock(5000)) return 'busy';
   try {
-    const properties = PropertiesService.getScriptProperties();
-    const today = new Date().toISOString().slice(0, 10);
-    const previous = JSON.parse(properties.getProperty('TDX_AI_NOTIFICATION_STATE') || '{}');
-    const state = previous.day === today ? previous : {day: today, sent: []};
-    if (state.sent.includes(body.requestId)) return 'duplicate';
+    const state = notificationState_();
+    if (state.ids.includes(body.requestId)) return 'duplicate';
     // Bound the fixed-inbox notification volume and preserve free account quota.
-    if (state.sent.length >= 50 || MailApp.getRemainingDailyQuota() < 1) return 'quota_limited';
+    if (state.count >= NOTIFY_DAILY_CAP || MailApp.getRemainingDailyQuota() < 1) return 'quota_limited';
     const clean = value => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 300);
     const lines = [
       'A new TDX AI visibility enquiry was stored in the existing lead sheet.',
@@ -157,15 +204,14 @@ function notifyAiVisibilityLead_(body) {
       'Test enquiries marked QA / DO NOT CONTACT must not receive outreach.'
     ];
     MailApp.sendEmail({
-      to: 'gautam.punj@technocratsdigimate.com',
-      subject: kind === 'free_snapshot'
+      to: notifyTo_(),
+      subject: subjectPrefix_() + (kind === 'free_snapshot'
         ? (body.intakeStatus_ === 'waitlist' ? 'TDX AI Visibility — Snapshot WAITLIST' : 'TDX AI Visibility — Snapshot request')
-        : 'TDX AI Visibility — Strategy call request',
+        : 'TDX AI Visibility — Strategy call request'),
       body: lines.join('\n'),
       name: 'TDX Lead Notifications'
     });
-    state.sent.push(body.requestId);
-    properties.setProperty('TDX_AI_NOTIFICATION_STATE', JSON.stringify(state));
+    recordNotified_(state, body.requestId);
     return 'sent';
   } catch (error) {
     // A notification failure must not turn a stored lead into a false failure/retry.
@@ -190,14 +236,11 @@ function notifyTdxEnquiry_(body) {
   const answers = body.answers || {};
   const qa = isQaLead_(body.utm) || /@example\.(com|org|net)$/i.test(String(answers.email || ""));
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return "busy";
+  if (!lock.tryLock(5000)) return "busy";
   try {
-    const properties = PropertiesService.getScriptProperties();
-    const today = new Date().toISOString().slice(0, 10);
-    const previous = JSON.parse(properties.getProperty("TDX_ENQUIRY_NOTIFICATION_STATE") || "{}");
-    const state = previous.day === today ? previous : { day: today, sent: [] };
-    if (state.sent.includes(body.requestId)) return "duplicate";
-    if (state.sent.length >= 50 || MailApp.getRemainingDailyQuota() < 1) return "quota_limited";
+    const state = notificationState_();
+    if (state.ids.includes(body.requestId)) return "duplicate";
+    if (state.count >= NOTIFY_DAILY_CAP || MailApp.getRemainingDailyQuota() < 1) return "quota_limited";
     const clean = value => String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 600);
     const lines = [
       "A new TDX website enquiry was stored in the existing lead sheet.",
@@ -218,13 +261,12 @@ function notifyTdxEnquiry_(body) {
       qa ? "QA SUBMISSION: DO NOT CONTACT." : "Reply personally; no automated message has been sent to the enquirer."
     ];
     MailApp.sendEmail({
-      to: "gautam.punj@technocratsdigimate.com",
-      subject: (qa ? "[QA] " : "") + "TDX enquiry: " + TDX_JOURNEY_LABELS[m[1]],
+      to: notifyTo_(),
+      subject: subjectPrefix_() + (qa ? "[QA] " : "") + "TDX enquiry: " + TDX_JOURNEY_LABELS[m[1]],
       body: lines.join("\n"),
       name: "TDX Lead Notifications"
     });
-    state.sent.push(body.requestId);
-    properties.setProperty("TDX_ENQUIRY_NOTIFICATION_STATE", JSON.stringify(state));
+    recordNotified_(state, body.requestId);
     return "sent";
   } catch (error) {
     console.error("TDX enquiry notification failed; inspect receiver execution. Reference: " + body.requestId);
@@ -232,4 +274,81 @@ function notifyTdxEnquiry_(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ─── Notification outbox ────────────────────────────────────────────────────────────────
+// One status for a stored row: whichever notification applies to it.
+function notifyBody_(body) {
+  const a = notifyAiVisibilityLead_(body);
+  if (a !== "not_applicable") return a;
+  return notifyTdxEnquiry_(body);
+}
+
+// AH value after an attempt. "duplicate" means this request id was already notified: treat as sent.
+function outboxStatus_(status, previousFailures) {
+  if (status === "sent" || status === "duplicate") return "sent";
+  if (status === "not_applicable") return "not_applicable";
+  if (status === "quota_limited" || status === "busy") return status; // not counted as a failure
+  const n = previousFailures + 1;
+  return (n >= MAX_NOTIFY_ATTEMPTS ? "dead x" : "failed x") + n;
+}
+
+function failuresOf_(value) {
+  const m = /^failed x(\d+)$/.exec(String(value || ""));
+  return m ? Number(m[1]) : 0;
+}
+
+function retryable_(value) {
+  const v = String(value || "");
+  return v === "pending" || v === "busy" || v === "quota_limited" || /^failed x\d+$/.test(v);
+}
+
+// Rebuilds the notification input from a stored row (A–AI).
+function bodyFromRow_(r) {
+  let answers = {};
+  try { answers = JSON.parse(r[13] || "{}"); } catch (e) { answers = {}; }
+  return {
+    funnelType: r[1], name: r[2], phone: r[3], email: r[4], answers: answers,
+    utm: { utm_source: r[14], utm_medium: r[15], utm_campaign: r[16], utm_content: r[17], utm_term: r[18] },
+    pagePath: r[19], consent: r[20], intakeStatus_: r[24], deliveryDue_: r[25] instanceof Date ? r[25].toISOString().slice(0, 10) : r[25],
+    requestId: String(r[32] || ""), formType: String(r[34] || "")
+  };
+}
+
+// Time-driven: retries notifications for stored rows whose notification did not succeed.
+function reconcileNotifications() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  const last = sheet.getLastRow();
+  if (last < 2) return { checked: 0, sent: 0, failed: 0, dead: 0 };
+  const n = Math.min(RECONCILE_SCAN_ROWS, last - 1);
+  const first = last - n + 1;
+  const rows = sheet.getRange(first, 1, n, FORM_TYPE_COLUMN).getValues();
+  const now = Date.now();
+  const report = { checked: 0, sent: 0, failed: 0, dead: 0 };
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const current = r[NOTIFY_STATUS_COLUMN - 1];
+    if (!retryable_(current)) continue;
+    const at = r[0] instanceof Date ? r[0].getTime() : new Date(r[0]).getTime();
+    if (current === "pending" && now - at < RECONCILE_MIN_AGE_MS) continue; // doPost may still be finishing
+    report.checked++;
+    let status = "failed";
+    try { status = notifyBody_(bodyFromRow_(r)); } catch (e) { status = "failed"; }
+    const next = outboxStatus_(status, failuresOf_(current));
+    sheet.getRange(first + i, NOTIFY_STATUS_COLUMN).setValue(next);
+    if (next === "sent") report.sent++;
+    else if (next.indexOf("dead") === 0) { report.dead++; console.error("Notification needs manual follow-up: row " + (first + i) + " reference " + r[32]); }
+    else if (next.indexOf("failed") === 0) report.failed++;
+  }
+  console.log("Notification reconciliation: " + JSON.stringify(report));
+  return report;
+}
+
+// Run once from the editor (Run > installNotificationReconciler): creates the 15-minute trigger.
+function installNotificationReconciler() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === "reconcileNotifications")
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("reconcileNotifications").timeBased().everyMinutes(15).create();
+  console.log("reconcileNotifications trigger installed (every 15 minutes).");
 }

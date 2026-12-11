@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { EnquiryForm } from "@/components/tdx/EnquiryForm";
 import { Container, JsonLd, Kicker, SITE, breadcrumbLd } from "@/components/tdx/Primitives";
 import type { Journey } from "@/lib/site/enquiry";
+import { COMPANY } from "@/lib/site/company";
 
 const TITLE = "Contact Technocrats Digimate | Book a Strategy Call";
 const DESC = "Talk to Technocrats Digimate about performance marketing, AI automation, AI search visibility, creative production or a white-label agency partnership.";
@@ -44,15 +45,29 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
             <dl className="mt-12 space-y-6 border-t border-white/10 pt-8 text-[15px]">
               <div>
                 <dt className="t-kicker text-tdx-mute">Email</dt>
-                <dd className="mt-1"><a className="link-u text-white" href="mailto:info@technocratsdigimate.com">info@technocratsdigimate.com</a></dd>
+                <dd className="mt-1"><a className="link-u text-white" href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a></dd>
               </div>
               <div>
-                <dt className="t-kicker text-tdx-mute">Phone & WhatsApp</dt>
-                <dd className="mt-1"><a className="link-u text-white" href="https://wa.me/919467744000" rel="noopener" target="_blank">+91 94677 44000</a></dd>
+                <dt className="t-kicker text-tdx-mute">Phone (US)</dt>
+                <dd className="mt-1"><a className="link-u text-white" href={`tel:${COMPANY.usPhone.tel}`}>{COMPANY.usPhone.display}</a></dd>
               </div>
               <div>
-                <dt className="t-kicker text-tdx-mute">Where we work</dt>
-                <dd className="mt-1 text-tdx-mist">India-based team, working remotely with clients in India and internationally.</dd>
+                <dt className="t-kicker text-tdx-mute">WhatsApp</dt>
+                <dd className="mt-1"><a className="link-u text-white" href={COMPANY.whatsapp.href} rel="noopener" target="_blank">{COMPANY.whatsapp.display}</a></dd>
+              </div>
+              <div>
+                <dt className="t-kicker text-tdx-mute">How we work</dt>
+                <dd className="mt-1 text-tdx-mist">Remote-first delivery across time zones.</dd>
+              </div>
+              <div>
+                <dt className="t-kicker text-tdx-mute">Company</dt>
+                <dd className="mt-1 text-[13px] leading-relaxed text-tdx-mute">
+                  {COMPANY.legalName}
+                  <br />
+                  CIN {COMPANY.cin}
+                  <br />
+                  Registered office: {COMPANY.registeredOffice}
+                </dd>
               </div>
             </dl>
           </div>

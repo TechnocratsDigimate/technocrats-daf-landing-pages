@@ -20,7 +20,7 @@ import { BOOK_HREF } from "@/lib/site/nav";
 const TITLE =
   "Technocrats Digimate | Performance Marketing, AI Automation & Creative";
 const DESCRIPTION =
-  "Performance marketing, AI automation and AI search visibility, plus creative that converts. Technocrats Digimate connects ads, landing pages, CRM and follow-up for businesses in India and worldwide.";
+  "Performance marketing, AI automation and AI search visibility, plus creative that converts. Technocrats Digimate connects ads, landing pages, CRM and follow-up for growth-focused businesses.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -154,7 +154,7 @@ export default function HomePage() {
               </Link>
             </div>
             <p className="t-kicker mt-9 text-tdx-mute">
-              India-based · Working with businesses worldwide
+              Global performance marketing and AI automation
             </p>
           </div>
         </Container>

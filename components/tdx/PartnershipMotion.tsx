@@ -8,8 +8,9 @@ const POSTER = "/assets/tdx/motion/partnership-benchmark-poster-960.webp";
 /**
  * Supplied six-second motion study (TDX-06, no audio track).
  * - Static poster: a lazy <img>, so it also shows without JavaScript and costs nothing above the fold.
- * - Lazy video: no source until the figure is near the viewport; preload="none".
- * - Muted, inline, looping playback only while in view; paused when scrolled away or the tab is hidden.
+ * - Lazy video: the source is attached 300px before the figure reaches the viewport; preload="none" until then.
+ * - Muted, inline, looping playback only while at least 35% is inside the real viewport; paused when scrolled away
+ *   or the tab is hidden. The preload margin never starts playback.
  * - Reduced motion: never autoplays; the poster stays until the visitor presses Play (plays once).
  * - A visible Pause/Play button satisfies WCAG 2.2.2 for motion that lasts over five seconds.
  */
@@ -31,24 +32,47 @@ export function PartnershipMotion() {
     return () => mq.removeEventListener("change", sync);
   }, []);
 
+  // Two observers with different jobs:
+  // 1. Preload: a 300px margin attaches the source shortly before the figure scrolls in. It never starts playback.
+  // 2. Playback: no margin, so it measures the real viewport. Plays only when at least 35% of the figure is on screen.
   useEffect(() => {
     const el = figure.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
+    const preload = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNear(true);
+          preload.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    preload.observe(el);
+    return () => preload.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = figure.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const visible = new IntersectionObserver(
       ([entry]) => {
         inView.current = entry.isIntersecting && entry.intersectionRatio >= 0.35;
-        if (entry.isIntersecting) setNear(true);
         const v = ref.current;
-        if (!v) return;
+        if (!v || !v.currentSrc) return;
         if (!inView.current) v.pause();
-        else if (!reduced && !userPaused.current) v.play().catch(() => {});
+        else if (!reduced && !userPaused.current && !document.hidden) v.play().catch(() => {});
       },
-      { rootMargin: "300px 0px", threshold: [0, 0.35] }
+      { threshold: [0, 0.35] }
     );
-    io.observe(el);
-    const onHide = () => { if (document.hidden) ref.current?.pause(); };
-    document.addEventListener("visibilitychange", onHide);
-    return () => { io.disconnect(); document.removeEventListener("visibilitychange", onHide); };
+    visible.observe(el);
+    const onVisibility = () => {
+      const v = ref.current;
+      if (!v) return;
+      if (document.hidden) v.pause();
+      else if (inView.current && !reduced && !userPaused.current && v.currentSrc) v.play().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { visible.disconnect(); document.removeEventListener("visibilitychange", onVisibility); };
   }, [reduced]);
 
   useEffect(() => {
@@ -60,7 +84,7 @@ export function PartnershipMotion() {
       wantPlay.current = false;
       v.play().catch(() => {});
     } else if (reduced) v.pause();
-    else if (inView.current && !userPaused.current) v.play().catch(() => {});
+    else if (inView.current && !userPaused.current && !document.hidden) v.play().catch(() => {});
   }, [near, reduced]);
 
   function toggle() {

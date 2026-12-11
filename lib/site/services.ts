@@ -93,8 +93,8 @@ export const SERVICES: ServiceData[] = [
         a: "No. Results depend on offer, market, budget and sales follow-up. We commit to a clear plan, transparent reporting and weekly optimisation.",
       },
       {
-        q: "Do you work with clients outside India?",
-        a: "Yes. We are based in India and work remotely with businesses in India and international markets.",
+        q: "Which markets do you work with?",
+        a: "We work remotely, across time zones, with businesses in several markets. Campaigns are planned around each market's language, currency and ad policies.",
       },
     ],
     cta: { journey: "business", service: "Performance marketing (Meta / Google)", title: "Plan my lead generation" },
