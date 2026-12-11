@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execSync } from "node:child_process";
 
 // Approved STEAL-001 articles that replace an older blog URL (see content/ai-visibility-articles).
 // Drafts never create a redirect, so the existing page stays live until approval.
@@ -12,9 +13,23 @@ function aiArticleRedirects() {
     .flatMap((a) => [a.supersedes, `${a.supersedes}/`].map((source) => ({ source, destination: a.path, permanent: true })));
 }
 
+// Release provenance: the build id is the deployed commit, so a served page proves which commit it
+// came from (visible in the HTML as the Next.js build id). Falls back to Next's random id without git.
+function commitBuildId() {
+  const fromEnv = process.env.SOURCE_COMMIT || process.env.GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA;
+  if (fromEnv && /^[0-9a-f]{7,40}$/i.test(fromEnv)) return fromEnv.toLowerCase();
+  try {
+    const sha = execSync("git rev-parse HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  generateBuildId: async () => commitBuildId(),
   images: {
     qualities: [60, 75, 100]
   },

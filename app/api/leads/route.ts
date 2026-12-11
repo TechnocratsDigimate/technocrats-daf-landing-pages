@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
+import { type LedgerResult, deliverOnce, markIntegrated } from "@/lib/site/lead-ledger";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -216,81 +217,94 @@ export async function POST(request: NextRequest) {
 
   if (!isTdxEnquiry) sendIntegrations();
 
-  if (!process.env.LEAD_WEBHOOK_URL) {
-    console.error(
-      "[/api/leads] LEAD_WEBHOOK_URL is not set. " +
-      "Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
-    );
-    return NextResponse.json(
-      { ok: false, error: "LEAD_WEBHOOK_URL missing", message: "Lead webhook is not configured. Contact the site admin." },
-      { status: 500 }
-    );
-  }
+  // TDX enquiries carry a client eventId: forward it as the receiver's requestId (UUID form), so the
+  // receiver can de-duplicate durably, and route delivery through the idempotency ledger.
+  const requestId = leadEventId.replace(/^tdx-/, "");
+  const webhookPayload = isTdxEnquiry && leadEventId ? { ...payload, requestId } : payload;
+  const result = (b: Record<string, unknown>, init?: { status: number }): LedgerResult => ({ status: init?.status ?? 200, body: b });
 
-  try {
-    // 10-second timeout — prevents the serverless function from hanging
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
-    let webhookResponse: Response;
-    try {
-      webhookResponse = await fetch(process.env.LEAD_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        cache: "no-store",
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    if (!webhookResponse.ok) {
-      const webhookError = await webhookResponse.text().catch(() => "");
-      console.error("[/api/leads] Webhook rejected the submission.", {
-        status: webhookResponse.status,
-        statusText: webhookResponse.statusText,
-        response: webhookError,
-        niche: body.niche,
-        page: body.page,
-      });
-      return NextResponse.json(
-        { ok: false, message: `Lead webhook returned ${webhookResponse.status}. Please try again or contact us on WhatsApp.` },
-        { status: 502 }
+  async function deliver(): Promise<LedgerResult> {
+    if (!process.env.LEAD_WEBHOOK_URL) {
+      console.error(
+        "[/api/leads] LEAD_WEBHOOK_URL is not set. " +
+        "Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
+      );
+      return result(
+        { ok: false, error: "LEAD_WEBHOOK_URL missing", message: "Lead webhook is not configured. Contact the site admin." },
+        { status: 500 }
       );
     }
 
-    const acknowledgement = await webhookResponse.json().catch(() => null) as {
-      ok?: boolean;
-      success?: boolean;
-      duplicate?: boolean;
-    } | null;
-    const duplicate = acknowledgement?.duplicate === true;
-    if (isTdxEnquiry) {
-      if (acknowledgement?.ok === false || acknowledgement?.success === false ||
-          (acknowledgement?.ok !== true && acknowledgement?.success !== true)) {
-        return NextResponse.json(
-          { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+    try {
+      // 10-second timeout — prevents the serverless function from hanging
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
+      let webhookResponse: Response;
+      try {
+        webhookResponse = await fetch(process.env.LEAD_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(webhookPayload),
+          cache: "no-store",
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!webhookResponse.ok) {
+        const webhookError = await webhookResponse.text().catch(() => "");
+        console.error("[/api/leads] Webhook rejected the submission.", {
+          status: webhookResponse.status,
+          statusText: webhookResponse.statusText,
+          response: webhookError,
+          niche: body.niche,
+          page: body.page,
+        });
+        return result(
+          { ok: false, message: `Lead webhook returned ${webhookResponse.status}. Please try again or contact us on WhatsApp.` },
           { status: 502 }
         );
       }
-      if (!duplicate) sendIntegrations();
-    }
 
-    return NextResponse.json({ ok: true, duplicate });
-  } catch (error) {
-    const isTimeout = error instanceof Error && error.name === "AbortError";
-    if (isTimeout) {
-      console.error("[/api/leads] Webhook timed out after 10s.", { niche: body.niche, page: body.page });
-      return NextResponse.json(
-        { ok: false, message: "The server took too long to respond. Please try again." },
-        { status: 504 }
+      const acknowledgement = await webhookResponse.json().catch(() => null) as {
+        ok?: boolean;
+        success?: boolean;
+        duplicate?: boolean;
+      } | null;
+      const duplicate = acknowledgement?.duplicate === true;
+      if (isTdxEnquiry) {
+        if (acknowledgement?.ok === false || acknowledgement?.success === false ||
+            (acknowledgement?.ok !== true && acknowledgement?.success !== true)) {
+          return result(
+            { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+            { status: 502 }
+          );
+        }
+        // With an eventId the ledger decides: a receiver "duplicate" whose integrations this process
+        // never dispatched (acknowledgement lost on the first attempt) is dispatched exactly once.
+        if (leadEventId ? markIntegrated(leadEventId) : !duplicate) sendIntegrations();
+      }
+
+      return result({ ok: true, duplicate });
+    } catch (error) {
+      const isTimeout = error instanceof Error && error.name === "AbortError";
+      if (isTimeout) {
+        console.error("[/api/leads] Webhook timed out after 10s.", { niche: body.niche, page: body.page });
+        return result(
+          { ok: false, message: "The server took too long to respond. Please try again." },
+          { status: 504 }
+        );
+      }
+      console.error("[/api/leads] Unexpected error reaching webhook.", error);
+      return result(
+        { ok: false, message: "Could not reach the lead server. Please try again or contact us on WhatsApp." },
+        { status: 502 }
       );
     }
-    console.error("[/api/leads] Unexpected error reaching webhook.", error);
-    return NextResponse.json(
-      { ok: false, message: "Could not reach the lead server. Please try again or contact us on WhatsApp." },
-      { status: 502 }
-    );
   }
+
+  const delivered = isTdxEnquiry && leadEventId ? await deliverOnce(leadEventId, deliver) : await deliver();
+  return NextResponse.json(delivered.body, { status: delivered.status });
 }

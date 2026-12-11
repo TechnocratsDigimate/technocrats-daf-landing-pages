@@ -134,3 +134,56 @@ export function buildLeadBody(v: EnquiryInput, utm: Record<string, string>, even
     utm,
   };
 }
+
+/** Stable fingerprint of what the visitor is submitting (everything except the eventId). */
+export function leadFingerprint(body: ReturnType<typeof buildLeadBody>) {
+  const { eventId: _omit, ...rest } = body as ReturnType<typeof buildLeadBody> & { eventId?: string };
+  void _omit;
+  const s = JSON.stringify(rest);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
+const PENDING_KEY = "tdx_pending_lead";
+const TRACKED_KEY = "tdx_tracked_leads";
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/**
+ * Idempotency key for a submission: the same answers keep the same eventId until the server
+ * confirms them, across retries and reloads, so a stored-but-unacknowledged enquiry is not
+ * stored twice. Changed answers are a new enquiry and get a new id.
+ */
+export function eventIdFor(fingerprint: string, store?: Store | null, make: () => string = newLeadEventId) {
+  try {
+    const prev = store ? (JSON.parse(store.getItem(PENDING_KEY) || "null") as { fp: string; id: string } | null) : null;
+    if (prev && prev.fp === fingerprint && /^tdx-[A-Za-z0-9-]{8,64}$/.test(prev.id)) return prev.id;
+  } catch {
+    /* unreadable entry: start fresh */
+  }
+  const id = make();
+  try {
+    store?.setItem(PENDING_KEY, JSON.stringify({ fp: fingerprint, id }));
+  } catch {
+    /* storage unavailable: the in-memory id still covers retries in this page */
+  }
+  return id;
+}
+
+/** Called once the server confirms the enquiry. Returns true if this id was not tracked before. */
+export function settleLead(id: string, store?: Store | null) {
+  try {
+    store?.removeItem(PENDING_KEY);
+    const seen = JSON.parse(store?.getItem(TRACKED_KEY) || "[]") as string[];
+    if (seen.includes(id)) return false;
+    store?.setItem(TRACKED_KEY, JSON.stringify([...seen, id].slice(-20)));
+  } catch {
+    /* storage unavailable */
+  }
+  return true;
+}
+
+/** Whether a failed attempt is worth one automatic retry with the same id. */
+export function isRetryable(status: number) {
+  return status === 0 || status === 408 || status === 429 || status >= 500;
+}

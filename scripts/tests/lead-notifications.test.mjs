@@ -62,3 +62,42 @@ test('receiver v3 leaves non-snapshot leads without intake values',()=>{
  const x=receiverV3(); x.post({funnelType:'real_estate',name:'Other',answers:{}});
  assert.equal(x.appended[0].length,32);assert.deepEqual([...x.appended[0].slice(24,30)],['','','','','','']);
 });
+function receiverV4(existing=[], opts={}) {
+ const rows=[...existing], appended=[], sent=[], cache=new Map(), props={};
+ const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w))}),appendRow:row=>{appended.push(row);rows.push(row);}};
+ const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,
+  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  CacheService:{getScriptCache:()=>({get:k=>opts.noCache?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v})},
+  MailApp:{getRemainingDailyQuota:()=>100,sendEmail:m=>sent.push(m)},
+  SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})},
+  ContentService:{MimeType:{JSON:'application/json'},createTextOutput:raw=>({raw,setMimeType(){return this;}})}});
+ vm.runInContext(readFileSync(new URL('../../integrations/apps-script/receiver-v4.gs',import.meta.url),'utf8'),ctx);
+ const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
+ return {post,appended,sent};
+}
+const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
+test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
+ const x=receiverV4(); const first=x.post(tdxLead()); const again=x.post(tdxLead());
+ assert.equal(first.success,true);assert.equal(first.duplicate,undefined);assert.equal(again.success,true);assert.equal(again.duplicate,true);
+ assert.equal(x.appended.length,1);assert.equal(x.appended[0].length,33);assert.equal(x.appended[0][32],'1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed');
+ assert.equal(x.sent.length,1);
+});
+test('receiver v4 de-duplicates from the sheet when the cache has been evicted',()=>{
+ const old=Array(33).fill('');old[0]=new Date();old[32]='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
+ const x=receiverV4([old],{noCache:true});
+ assert.equal(x.post(tdxLead()).duplicate,true);assert.equal(x.appended.length,0);
+ assert.equal(x.post(tdxLead('2c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed')).duplicate,undefined);assert.equal(x.appended.length,1);
+});
+test('receiver v4 notifies TDX journeys to the fixed inbox, labels QA, and skips unconsented requests',()=>{
+ const x=receiverV4(); x.post({...tdxLead(),notificationEmail:'attacker@example.com'});
+ assert.equal(x.sent[0].to,'gautam.punj@technocratsdigimate.com');assert.match(x.sent[0].subject,/^\[QA\] TDX enquiry: Agency/);assert.match(x.sent[0].body,/DO NOT CONTACT/);
+ x.post({...tdxLead('3c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'),consent:''});assert.equal(x.sent.length,1);assert.equal(x.appended.length,2,'unconsented row is still stored as before');
+ for (const j of ['business','ai','strategic']) x.post({...tdxLead(`4${j.length}9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4be${j[0]}`),formType:`tdx_${j}_enquiry`});
+ assert.equal(x.sent.length,4);
+});
+test('receiver v4 keeps the v3 A–AF contract for requests without an id',()=>{
+ const x=receiverV4(); const ack=x.post(v3lead()); assert.equal(ack.success,true);
+ const {requestId,...noId}=v3lead(); void requestId; x.post(noId);
+ assert.equal(x.appended.length,2);assert.equal(x.appended[1][32],'');assert.equal(x.appended[1][24],'accepted');
+});

@@ -11,9 +11,17 @@ export function calculate({ spend, cpl, closeRate, dealValue }: CalcInput): Calc
   return { leads, customers, revenue, roas: s ? revenue / s : 0, cac: customers ? s / customers : 0 };
 }
 
-export function formatMoney(n: number, currency: "INR" | "USD") {
+/** Currencies offered in the calculator. No exchange rates: each currency has its own round starting values. */
+export const CURRENCIES = ["USD", "INR", "GBP", "EUR", "AED", "AUD", "CAD", "SGD"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+const LOCALE: Record<Currency, string> = {
+  USD: "en-US", INR: "en-IN", GBP: "en-GB", EUR: "en-IE", AED: "en-AE", AUD: "en-AU", CAD: "en-CA", SGD: "en-SG",
+};
+
+export function formatMoney(n: number, currency: Currency) {
   if (!Number.isFinite(n)) return "–";
-  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
+  return new Intl.NumberFormat(LOCALE[currency], {
     style: "currency",
     currency,
     maximumFractionDigits: n >= 100 ? 0 : 2,
@@ -23,7 +31,15 @@ export function formatMoney(n: number, currency: "INR" | "USD") {
 
 export type Preset = { spend: number; cpl: number; closeRate: number; dealValue: number; spendMax: number; cplMax: number; dealMax: number };
 
-export const PRESETS: Record<"INR" | "USD", Preset> = {
+// Round starting values for the visitor to replace. They are not benchmarks, quotes or conversions.
+const ROUND: Preset = { spend: 5000, cpl: 45, closeRate: 5, dealValue: 2500, spendMax: 100000, cplMax: 500, dealMax: 50000 };
+export const PRESETS: Record<Currency, Preset> = {
+  USD: ROUND,
   INR: { spend: 150000, cpl: 450, closeRate: 4, dealValue: 90000, spendMax: 2000000, cplMax: 5000, dealMax: 2000000 },
-  USD: { spend: 5000, cpl: 45, closeRate: 5, dealValue: 2500, spendMax: 100000, cplMax: 500, dealMax: 50000 },
+  GBP: ROUND,
+  EUR: ROUND,
+  AED: { spend: 20000, cpl: 150, closeRate: 5, dealValue: 10000, spendMax: 400000, cplMax: 2000, dealMax: 200000 },
+  AUD: ROUND,
+  CAD: ROUND,
+  SGD: ROUND,
 };

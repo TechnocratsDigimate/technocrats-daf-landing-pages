@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { PRESETS, calculate, formatMoney } from "@/lib/site/calculator";
+import { CURRENCIES, type Currency, PRESETS, calculate, formatMoney } from "@/lib/site/calculator";
 import { tdxTrack } from "@/lib/site/analytics";
 
-type Cur = "INR" | "USD";
+type Cur = Currency;
 
 function Slider({ id, label, value, min, max, step, onChange, display }: { id: string; label: string; value: number; min: number; max: number; step: number; onChange: (n: number) => void; display: string }) {
   return (
@@ -48,14 +48,19 @@ export function GrowthCalculator() {
       <div className="bg-tdx-night p-6 md:p-9">
         <div className="flex items-center justify-between gap-4">
           <p className="t-kicker text-tdx-mute">Your numbers</p>
-          <div aria-label="Currency" className="flex rounded-full border border-white/12 p-1" role="group">
-            {(["USD", "INR"] as Cur[]).map((c) => (
-              <button aria-pressed={cur === c} className={`t-mono rounded-full px-3 py-1.5 text-[12px] ${cur === c ? "bg-white text-tdx-ink" : "text-tdx-mute"}`} key={c} onClick={() => { setCur(c); setV({ ...PRESETS[c] }); }} type="button">
-                {c}
-              </button>
-            ))}
-          </div>
+          <label className="flex items-center gap-2 text-[12.5px] text-tdx-mute" htmlFor={`${uid}-cur`}>
+            Currency
+            <select
+              className="t-mono min-h-11 rounded-full border border-white/15 bg-tdx-ink px-3 text-[13px] text-white"
+              id={`${uid}-cur`}
+              onChange={(e) => { const c = e.target.value as Cur; setCur(c); setV({ ...PRESETS[c] }); tdxTrack("tdx_calculator_currency", { currency: c }); }}
+              value={cur}
+            >
+              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
         </div>
+        <p className="mt-3 text-[12.5px] text-tdx-mute">Starting values are round placeholders, not benchmarks. Set your own.</p>
         <div className="mt-8 space-y-7">
           <Slider display={m(v.spend)} id={`${uid}-s`} label="Monthly ad spend" max={p.spendMax} min={p.spendMax / 100} onChange={upd("spend")} step={p.spendMax / 200} value={v.spend} />
           <Slider display={m(v.cpl)} id={`${uid}-c`} label="Cost per lead" max={p.cplMax} min={p.cplMax / 100} onChange={upd("cpl")} step={p.cplMax / 500} value={v.cpl} />

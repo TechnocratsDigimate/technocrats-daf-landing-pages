@@ -5,22 +5,21 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BOOK_HREF, NAV } from "@/lib/site/nav";
 
-export function Monogram({ className = "" }: { className?: string }) {
+/** Official Technocrats Digimate logo: rendered from the unaltered public/assets/brand/wide-logo.svg
+ *  (scripts/tdx-art/build-logo.mjs), because the SVG itself is 74 KB of embedded rasters. */
+export function Wordmark({ label = "" }: { label?: string }) {
   return (
-    <span aria-hidden="true" className={`relative grid h-8 w-8 place-items-center rounded-[9px] bg-tdx-signal text-[13px] font-bold tracking-[-0.04em] text-tdx-ink ${className}`}>
-      TD
-    </span>
-  );
-}
-
-export function Wordmark() {
-  return (
-    <span className="flex items-center gap-3">
-      <Monogram />
-      <span className="leading-none">
-        <span className="block text-[15px] font-semibold tracking-[-0.03em]">Technocrats Digimate</span>
-        <span className="t-kicker mt-1 !hidden sm:!block !text-[9.5px] text-tdx-mute">TDX · Growth · Intelligence · Creative</span>
-      </span>
+    <span className="flex items-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt={label}
+        className="h-[22px] w-auto sm:h-[26px]"
+        decoding="async"
+        height={28}
+        src="/assets/tdx/brand/td-logo-wide-28.webp"
+        srcSet="/assets/tdx/brand/td-logo-wide-28.webp 1x, /assets/tdx/brand/td-logo-wide-56.webp 2x, /assets/tdx/brand/td-logo-wide-84.webp 3x"
+        width={243}
+      />
     </span>
   );
 }

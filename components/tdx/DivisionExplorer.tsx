@@ -7,7 +7,7 @@ const DIVISIONS = [
   {
     id: "growth",
     name: "Growth",
-    color: "#FF413D",
+    color: "#F02D2B",
     problem: "Ad spend rises. Qualified conversations don't.",
     outcome: "Campaigns, pages and follow-up working as one system.",
     caps: ["Meta & Google Ads", "B2B and B2C lead generation", "Landing pages & CRO", "Tracking & attribution", "CRM and lead nurturing"],
@@ -41,7 +41,7 @@ function Glyph({ id, color }: { id: string; color: string }) {
     return (
       <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 320 220">
         {[38, 62, 54, 88, 76, 120, 108, 150, 172].map((h, i) => (
-          <rect fill={i === 8 ? color : "#232E3C"} height={h} key={i} rx="3" width="22" x={14 + i * 34} y={200 - h} />
+          <rect fill={i === 8 ? color : "#1F3142"} height={h} key={i} rx="3" width="22" x={14 + i * 34} y={200 - h} />
         ))}
         <path className="dash-flow" d="M25 150 C 90 140, 140 120, 200 80 S 290 30, 305 22" fill="none" stroke={color} strokeWidth="2" />
         <circle className="net-pulse" cx="305" cy="22" fill={color} r="5" />
@@ -54,7 +54,7 @@ function Glyph({ id, color }: { id: string; color: string }) {
           <g key={i}>
             {i < 3 && [3, 4].map((t) => <line key={t} stroke="#2C3949" x1={x} x2={a[t][0]} y1={y} y2={a[t][1]} />)}
             {(i === 3 || i === 4) && <line className="dash-flow" stroke={color} x1={x} x2={280} y1={y} y2={110} />}
-            <circle cx={x} cy={y} fill="#05080D" r={i === 5 ? 18 : 11} stroke={color} strokeWidth="1.5" />
+            <circle cx={x} cy={y} fill="#040E18" r={i === 5 ? 18 : 11} stroke={color} strokeWidth="1.5" />
             {i === 5 && <circle className="net-pulse" cx={x} cy={y} fill="none" r="18" stroke={color} />}
           </g>
         ))}
@@ -63,7 +63,7 @@ function Glyph({ id, color }: { id: string; color: string }) {
   return (
     <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 320 220">
       {[0, 1, 2].map((i) => (
-        <rect fill={i === 2 ? "#141B25" : "#0B1119"} height="150" key={i} rx="12" stroke={i === 2 ? color : "#232E3C"} width="120" x={40 + i * 50} y={50 - i * 16} />
+        <rect fill={i === 2 ? "#0C1B2A" : "#081521"} height="150" key={i} rx="12" stroke={i === 2 ? color : "#1F3142"} width="120" x={40 + i * 50} y={50 - i * 16} />
       ))}
       <rect fill={color} height="8" rx="4" width="64" x="156" y="160" />
       <rect fill="#2C3949" height="6" rx="3" width="90" x="156" y="176" />
@@ -92,7 +92,7 @@ export function DivisionExplorer() {
             type="button"
           >
             <span className="t-mono w-8 text-[13px] text-tdx-mute">0{i + 1}</span>
-            <span className="t-display transition-colors duration-500" style={{ color: active === i ? x.color : "rgba(243,241,236,.46)" }}>
+            <span className="t-display transition-colors duration-500" style={{ color: active === i ? x.color : "rgba(245,245,245,.46)" }}>
               <span className="text-[0.5em] font-medium tracking-[-0.03em] text-tdx-mute">TDX </span>
               {x.name}
             </span>

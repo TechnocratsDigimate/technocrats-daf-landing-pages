@@ -14,6 +14,7 @@ export type TdxEvent =
   | "tdx_enquiry_submit"
   | "tdx_enquiry_error"
   | "tdx_calculator_use"
+  | "tdx_calculator_currency"
   | "tdx_finder_complete"
   | "tdx_demo_run"
   | "tdx_booking_click";

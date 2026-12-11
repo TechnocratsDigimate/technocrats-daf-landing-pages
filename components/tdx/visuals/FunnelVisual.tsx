@@ -1,7 +1,7 @@
 import { DEEP, Frame, INK, LINE, MIST, MUTE } from "./Frame";
 
 // Conversion funnel: stepped stages, each with a measurement checkpoint, ending in follow-up.
-const A = "#FF413D";
+const A = "#F02D2B";
 const STAGES = [
   { label: "Ad click", check: "UTM + GA4" },
   { label: "Landing page", check: "GTM events" },

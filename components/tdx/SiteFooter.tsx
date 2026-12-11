@@ -80,7 +80,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-20 flex flex-col gap-6 border-t border-white/[0.07] pt-8 md:flex-row md:items-end md:justify-between">
-          <Wordmark />
+          <Wordmark label="Technocrats Digimate" />
           <div className="flex flex-col gap-2 text-[13px] text-tdx-mute md:items-end">
             <p>
               <a className="link-u hover:text-white" href="mailto:info@technocratsdigimate.com">info@technocratsdigimate.com</a>

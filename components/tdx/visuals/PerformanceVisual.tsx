@@ -1,7 +1,7 @@
 import { DEEP, Frame, INK, LINE, MIST, MUTE } from "./Frame";
 
 // Performance marketing: campaign → landing page → lead → CRM pipeline. Bars are illustrative.
-const A = "#FF413D";
+const A = "#F02D2B";
 
 function Card({ x, y, w, h, n, title }: { x: number; y: number; w: number; h: number; n: string; title: string }) {
   return (

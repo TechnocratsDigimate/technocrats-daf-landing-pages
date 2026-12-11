@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 // Shared editorial frame for service illustrations: 600x600 panel, faint grid, mono caption.
 // Server component; decorative only. Motion uses existing tdx.css classes (dash-flow, net-pulse),
 // which are disabled under prefers-reduced-motion.
-export const LINE = "#232E3C";
+export const LINE = "#1F3142";
 export const MIST = "#D1D9E3";
 export const MUTE = "#94A1B2";
-export const INK = "#05080D";
-export const NIGHT = "#0B1119";
-export const DEEP = "#121A25";
+export const INK = "#040E18";
+export const NIGHT = "#081521";
+export const DEEP = "#0E1E2E";
 
 export function Frame({ id, label, tag, accent, children }: { id: string; label: string; tag?: string; accent: string; children: ReactNode }) {
   return (

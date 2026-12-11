@@ -10,6 +10,39 @@ const TONE = { growth: "signal", intelligence: "ice", creative: "sand" } as cons
 const ACCENT = { growth: "text-tdx-signal", intelligence: "text-tdx-ice", creative: "text-tdx-sand" } as const;
 const DIVISION = { growth: "TDX Growth", intelligence: "TDX Intelligence", creative: "TDX Creative" } as const;
 
+// Approved TDX 2.0 artworks (scripts/tdx-art/build-art.mjs). Decorative mood pieces, so alt="".
+const ART: Record<string, { stem: string; widths: number[] }> = {
+  performance: { stem: "svc-performance", widths: [480, 800, 1120] },
+  social: { stem: "svc-social", widths: [480, 800, 1120] },
+  funnels: { stem: "svc-funnels", widths: [480, 800, 1120] },
+  agents: { stem: "svc-agents", widths: [480, 800, 1120] },
+  automation: { stem: "svc-automation", widths: [480, 800, 1120] },
+  "creative-studio": { stem: "svc-creative", widths: [480, 800, 1120] },
+  "ai-video": { stem: "svc-ai-video", widths: [480, 720, 900] },
+};
+
+function ArtPanel({ name }: { name: string }) {
+  const a = ART[name];
+  if (!a) return <Visual name={name} />;
+  const src = (w: number) => `/assets/tdx/art/${a.stem}-${w}.webp`;
+  return (
+    <div className="tdx-art-frame mx-auto max-w-[420px] lg:max-w-none" data-art={a.stem}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        alt=""
+        decoding="async"
+        fetchPriority="high"
+        height={1400}
+        loading="eager"
+        sizes="(min-width: 1024px) 36vw, (min-width: 640px) 420px, calc(100vw - 40px)"
+        src={src(a.widths[1])}
+        srcSet={a.widths.map((w) => `${src(w)} ${w}w`).join(", ")}
+        width={1120}
+      />
+    </div>
+  );
+}
+
 export function serviceMetadata(s: ServiceData): Metadata {
   const url = `${SITE}${s.path}`;
   return {
@@ -61,7 +94,7 @@ export function ServicePage({ s }: { s: ServiceData }) {
           </>
         }
         tone={tone}
-        visual={<Visual name={s.visual} />}
+        visual={<ArtPanel name={s.visual} />}
       />
 
       {/* Problem: editorial statement + numbered list on paper */}
@@ -89,6 +122,11 @@ export function ServicePage({ s }: { s: ServiceData }) {
             <Kicker tone={tone}>How we solve it</Kicker>
             <h2 className="t-h2 mt-5 max-w-[16ch]">{s.explain.title}</h2>
             <p className="t-lead mt-6 max-w-[52ch] text-tdx-mist/75">{s.explain.body}</p>
+            {ART[s.visual] && (
+              <div className="mt-10 max-w-[520px]" data-visual={s.visual}>
+                <Visual name={s.visual} />
+              </div>
+            )}
           </div>
           <div data-reveal>
             <Kicker>Deliverables</Kicker>

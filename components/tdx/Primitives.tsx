@@ -71,7 +71,7 @@ export function PageHero({
   return (
     <section className="relative overflow-hidden bg-tdx-ink pb-16 pt-32 md:pb-24 md:pt-40">
       <div aria-hidden="true" className="bg-grid-ink pointer-events-none absolute inset-0" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_30%,transparent_0%,#05080D_70%)]" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_30%,transparent_0%,#040E18_70%)]" />
       <Container className="relative grid items-center gap-12 lg:grid-cols-[1.15fr_.85fr]">
         <div>
           <div className="flex flex-wrap items-center gap-3">

@@ -6,7 +6,6 @@ import { AutomationDemo } from "@/components/tdx/AutomationDemo";
 import { DivisionExplorer } from "@/components/tdx/DivisionExplorer";
 import { FunnelFlow } from "@/components/tdx/FunnelFlow";
 import { GrowthCalculator } from "@/components/tdx/GrowthCalculator";
-import { HeroNetwork } from "@/components/tdx/HeroNetwork";
 import {
   ArrowLink,
   Container,
@@ -80,17 +79,34 @@ export default function HomePage() {
       />
 
       {/* 01 · Hero */}
-      <section className="relative overflow-hidden bg-tdx-ink pt-28 md:pt-32">
-        <div
-          aria-hidden="true"
-          className="bg-grid-ink pointer-events-none absolute inset-0"
-        />
-        {/* Gradient overlay instead of mask-image: same fade, far cheaper first paint. */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_40%,transparent_0%,#05080D_65%)]"
-        />
-        <Container className="relative grid items-center gap-6 pb-14 lg:min-h-[min(calc(100svh-8rem),760px)] lg:grid-cols-[1.2fr_.8fr] lg:pb-20">
+      <section className="relative overflow-hidden bg-tdx-ink">
+        <div className="tdx-hero relative pt-28 md:pt-32">
+          {/* Cinematic artwork (approved TDX 2.0 creative). Decorative: the headline carries the meaning. */}
+          <picture className="tdx-hero-art pointer-events-none absolute block">
+            <source
+              media="(max-width: 767px)"
+              sizes="100vw"
+              srcSet="/assets/tdx/art/home-hero-m-420.webp 420w, /assets/tdx/art/home-hero-m-640.webp 640w, /assets/tdx/art/home-hero-m-828.webp 828w"
+              type="image/webp"
+            />
+            <source
+              sizes="100vw"
+              srcSet="/assets/tdx/art/home-hero-960.webp 960w, /assets/tdx/art/home-hero-1440.webp 1440w, /assets/tdx/art/home-hero-1920.webp 1920w"
+              type="image/webp"
+            />
+            <img
+              alt=""
+              className="h-full w-full object-cover object-[50%_30%] md:object-[72%_50%]"
+              decoding="async"
+              fetchPriority="high"
+              height={1084}
+              loading="eager"
+              src="/assets/tdx/art/home-hero-1440.webp"
+              width={1920}
+            />
+          </picture>
+          <div aria-hidden="true" className="tdx-hero-scrim pointer-events-none absolute inset-0" />
+        <Container className="relative grid items-center pb-16 pt-[min(52vw,240px)] md:pt-0 md:min-h-[min(calc(100svh-8rem),680px)] lg:min-h-[min(calc(100svh-8rem),760px)] lg:pb-20">
           <div className="relative z-10">
             <Kicker tone="signal">Technocrats Digimate · TDX</Kicker>
             <h1 className="t-mega mt-6">
@@ -141,12 +157,8 @@ export default function HomePage() {
               India-based · Working with businesses worldwide
             </p>
           </div>
-          <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[440px] lg:max-w-[560px]">
-            <div data-tool="HeroNetwork">
-              <HeroNetwork />
-            </div>
-          </div>
         </Container>
+        </div>
 
         {/* 02 · Technology ecosystem */}
         <div className="relative border-y border-white/[0.07] py-6">
@@ -466,7 +478,7 @@ export default function HomePage() {
           >
             <svg aria-hidden="true" className="w-full" viewBox="0 0 560 420">
               <rect
-                fill="#0B1119"
+                fill="#081521"
                 height="110"
                 rx="20"
                 stroke="#2C3949"
@@ -485,7 +497,7 @@ export default function HomePage() {
                 YOUR AGENCY
               </text>
               <text
-                fill="#F3F1EC"
+                fill="#F5F5F5"
                 fontSize="19"
                 fontWeight="600"
                 x="44"
@@ -494,7 +506,7 @@ export default function HomePage() {
                 Strategy &amp;
               </text>
               <text
-                fill="#F3F1EC"
+                fill="#F5F5F5"
                 fontSize="19"
                 fontWeight="600"
                 x="44"
@@ -503,7 +515,7 @@ export default function HomePage() {
                 relationship
               </text>
               <rect
-                fill="#0B1119"
+                fill="#081521"
                 height="110"
                 rx="20"
                 stroke="#2C3949"
@@ -522,7 +534,7 @@ export default function HomePage() {
                 YOUR CLIENT
               </text>
               <text
-                fill="#F3F1EC"
+                fill="#F5F5F5"
                 fontSize="19"
                 fontWeight="600"
                 x="364"
@@ -531,7 +543,7 @@ export default function HomePage() {
                 Sees one
               </text>
               <text
-                fill="#F3F1EC"
+                fill="#F5F5F5"
                 fontSize="19"
                 fontWeight="600"
                 x="364"
@@ -542,11 +554,11 @@ export default function HomePage() {
               <path
                 className="dash-flow"
                 d="M220 95 H340"
-                stroke="#FF413D"
+                stroke="#F02D2B"
                 strokeWidth="2"
               />
               <rect
-                fill="#FF413D"
+                fill="#F02D2B"
                 height="130"
                 rx="24"
                 width="300"
@@ -555,7 +567,7 @@ export default function HomePage() {
               />
               <text
                 className="t-mono"
-                fill="#05080D"
+                fill="#040E18"
                 fillOpacity=".7"
                 fontSize="11"
                 letterSpacing="2"
@@ -565,7 +577,7 @@ export default function HomePage() {
                 TDX · UNBRANDED
               </text>
               <text
-                fill="#05080D"
+                fill="#040E18"
                 fontSize="21"
                 fontWeight="600"
                 x="158"
@@ -574,7 +586,7 @@ export default function HomePage() {
                 Delivery, reporting,
               </text>
               <text
-                fill="#05080D"
+                fill="#040E18"
                 fontSize="21"
                 fontWeight="600"
                 x="158"

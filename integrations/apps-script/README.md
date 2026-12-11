@@ -52,3 +52,23 @@ Deploy (founder, in the Apps Script editor of the bound script):
 5. Restore the original editor draft as before.
 
 Until Version 3 is deployed, the page and API work unchanged: Version 2 ignores the new fields except inside the A–U answers JSON (column N), and never returns `waitlist`.
+
+## Version 4 (prepared, not deployed): durable request de-duplication and TDX enquiry alerts
+
+`receiver-v4.gs` is Version 3 plus:
+
+- **Column AG "Request ID".** The website sends a `requestId` with every TDX 2.0 enquiry (the same id across
+  client retries). Under the script lock the receiver checks the script cache, then the last 5,000 rows of AG;
+  a known id is acknowledged as `{success:true, duplicate:true}` with no new row and no second notification.
+  Requests without an id (existing funnels) behave exactly as Version 3.
+- **TDX enquiry notifications** for `tdx_business|agency|ai|strategic_enquiry` with contact consent, to the same
+  fixed inbox, sharing the 50/day cap. QA submissions (`utm_source=qa` or an example.com address) are subject-prefixed
+  `[QA]` and marked DO NOT CONTACT. The enquirer is never emailed.
+
+Deploy (founder): add the header `Request ID` in AG1 (plus the Version 3 headers Y1–AF1 if V3 was never deployed),
+then follow the Version 3 steps 2–5 with `receiver-v4.gs`. The QA step should submit one `/contact` enquiry with
+`?utm_source=qa`, confirm one row with AG filled and one `[QA]` email, resubmit the same request (browser back,
+send again) and confirm no second row, then delete the QA row.
+
+Until Version 4 is deployed the website still de-duplicates retries within the running server process
+(`lib/site/lead-ledger.ts`), but a retry after a server restart could store a second row.

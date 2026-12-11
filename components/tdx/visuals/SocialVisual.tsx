@@ -1,7 +1,7 @@
 import { DEEP, Frame, INK, LINE, MIST, MUTE } from "./Frame";
 
 // Social media: a weekly calendar strip above a content grid where every post has a job.
-const A = "#FF413D";
+const A = "#F02D2B";
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 const PLAN = ["reel", "", "carousel", "post", "reel", "", "post"];
 // Pillars: e = educate, t = trust, c = campaign

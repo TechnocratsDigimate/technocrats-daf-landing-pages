@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { getStoredUtmParameters } from "@/lib/tracking";
 import { tdxTrack, tdxTrackLead } from "@/lib/site/analytics";
-import { COUNTRIES, JOURNEYS, type Journey, budgetsFor, buildLeadBody, newLeadEventId, validatePhone, validateStepOne } from "@/lib/site/enquiry";
+import { COUNTRIES, JOURNEYS, type Journey, budgetsFor, buildLeadBody, eventIdFor, isRetryable, leadFingerprint, settleLead, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 
 const BOOKING_URL = process.env.NEXT_PUBLIC_BOOKING_URL || "";
 const TIMELINES = ["This month", "Next 1–3 months", "Later this year", "Just researching"];
@@ -83,12 +83,32 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
     setBusy(true);
     setFailure("");
     try {
-      const eventId = newLeadEventId();
-      const body = buildLeadBody({ ...v, journey, source, pagePath: window.location.pathname }, getStoredUtmParameters(), eventId);
-      const res = await fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; duplicate?: boolean; message?: string };
-      if (!res.ok || !data.ok) throw new Error(data.message || `Request failed (${res.status})`);
-      if (!data.duplicate) {
+      const draft = buildLeadBody({ ...v, journey, source, pagePath: window.location.pathname }, getStoredUtmParameters());
+      const store = (() => { try { return window.sessionStorage; } catch { return null; } })();
+      // Same answers keep the same id until confirmed: retries never create a second lead.
+      const eventId = eventIdFor(leadFingerprint(draft), store);
+      const body = JSON.stringify({ ...draft, eventId });
+      const attempt = async () => {
+        const ctl = new AbortController();
+        const t = window.setTimeout(() => ctl.abort(), 20_000);
+        try {
+          const res = await fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: ctl.signal });
+          const data = (await res.json().catch(() => ({}))) as { ok?: boolean; duplicate?: boolean; message?: string };
+          return { status: res.status, ok: res.ok && data.ok === true, data };
+        } catch {
+          return { status: 0, ok: false, data: { message: "Connection problem. Please check your network and try again." } as { ok?: boolean; message?: string } };
+        } finally {
+          window.clearTimeout(t);
+        }
+      };
+      let r = await attempt();
+      if (!r.ok && isRetryable(r.status)) {
+        await new Promise((done) => window.setTimeout(done, 1200));
+        r = await attempt();
+      }
+      if (!r.ok) throw new Error(r.data.message || `Request failed (${r.status})`);
+      // Track once per confirmed enquiry, whether the confirmation came first time or on a retry.
+      if (settleLead(eventId, store)) {
         tdxTrackLead(eventId);
         tdxTrack("tdx_enquiry_submit", { journey, service: v.service, country: v.country, budget: v.budget || "skipped" });
       }
@@ -142,7 +162,7 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {(Object.keys(JOURNEYS) as Journey[]).map((k) => (
                   <label className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-[14px] transition-colors ${journey === k ? "border-tdx-signal bg-tdx-signal/[0.08] text-white" : "border-white/12 text-tdx-mist hover:border-white/30"}`} key={k}>
-                    <input checked={journey === k} className="accent-[#FF413D]" name={`${uid}-journey`} onChange={() => { setJourney(k); setV((p) => ({ ...p, service: "", budget: "" })); }} type="radio" />
+                    <input checked={journey === k} className="accent-[#F02D2B]" name={`${uid}-journey`} onChange={() => { setJourney(k); setV((p) => ({ ...p, service: "", budget: "" })); }} type="radio" />
                     {JOURNEYS[k].title}
                   </label>
                 ))}
@@ -188,7 +208,7 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
             <input autoComplete="off" id={`${uid}-fax`} onChange={(e) => setV((p) => ({ ...p, trap: e.target.value }))} tabIndex={-1} value={v.trap} />
           </div>
           <label className="mt-6 flex cursor-pointer items-start gap-3 text-[13.5px] leading-6 text-tdx-mute">
-            <input aria-describedby={errors.consent ? `${uid}-consent-e` : undefined} aria-invalid={!!errors.consent} checked={v.consent} className="mt-1 h-4 w-4 accent-[#FF413D]" id={`${uid}-consent`} onChange={(e) => set("consent", e.target.checked)} type="checkbox" />
+            <input aria-describedby={errors.consent ? `${uid}-consent-e` : undefined} aria-invalid={!!errors.consent} checked={v.consent} className="mt-1 h-4 w-4 accent-[#F02D2B]" id={`${uid}-consent`} onChange={(e) => set("consent", e.target.checked)} type="checkbox" />
             <span>
               Technocrats Digimate may contact me about this request. See the{" "}
               <Link className="text-tdx-mist underline underline-offset-4" href="/privacy-policy">privacy policy</Link>.
@@ -231,7 +251,7 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
             </div>
           </div>
           {failure && (
-            <p className="mt-5 rounded-xl border border-[#FF8A86]/40 bg-[#FF413D]/10 p-4 text-[14px] text-[#FFB3B0]" role="alert">
+            <p className="mt-5 rounded-xl border border-[#FF8A86]/40 bg-[#F02D2B]/10 p-4 text-[14px] text-[#FFB3B0]" role="alert">
               {failure} You can also email <a className="underline" href="mailto:info@technocratsdigimate.com">info@technocratsdigimate.com</a>.
             </p>
           )}

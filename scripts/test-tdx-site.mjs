@@ -2,8 +2,9 @@
 // Run: node --test scripts/test-tdx-site.mjs   (Node 22.18+ strips TypeScript types natively.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS } from "../lib/site/enquiry.ts";
-import { calculate, PRESETS } from "../lib/site/calculator.ts";
+import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS, eventIdFor, leadFingerprint, settleLead, isRetryable } from "../lib/site/enquiry.ts";
+import { deliverOnce, markIntegrated, __resetLeadLedger } from "../lib/site/lead-ledger.ts";
+import { calculate, PRESETS, CURRENCIES, formatMoney } from "../lib/site/calculator.ts";
 
 test("international phone numbers are accepted with a country code", () => {
   for (const n of ["+1 416 555 0134", "+44 20 7946 0958", "+971 50 123 4567", "+61 2 9374 4000", "+49 30 901820"]) {
@@ -81,4 +82,69 @@ test("each enquiry gets a unique Meta dedup event id that the server will accept
   const input = { journey: "business", name: "QA Test", email: "qa@example.org", company: "QA", service: "Performance marketing", country: "Canada", consent: true, source: "test", pagePath: "/contact" };
   assert.equal(buildLeadBody(input, {}, a).eventId, a);
   assert.equal("eventId" in buildLeadBody(input, {}), false);
+});
+
+// ---- QA-02: submission idempotency ----
+function memStore() {
+  const m = new Map();
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+const baseInput = { journey: "business", source: "contact", pagePath: "/contact", name: "QA Test", email: "qa@example.com", company: "example.com", phone: "+1 416 555 0134", country: "Canada", service: "Performance marketing", budget: "", timeline: "", message: "", consent: true };
+
+test("a retry of the same answers reuses the eventId until the server confirms it", () => {
+  const store = memStore();
+  const fp = leadFingerprint(buildLeadBody(baseInput, {}));
+  const a = eventIdFor(fp, store);
+  const b = eventIdFor(fp, store); // retry, or reload then resubmit
+  assert.equal(a, b);
+  assert.equal(settleLead(a, store), true, "first confirmation is tracked");
+  assert.equal(settleLead(a, store), false, "a second confirmation of the same id is not tracked again");
+  assert.notEqual(eventIdFor(fp, store), a, "after confirmation a new enquiry gets a new id");
+});
+
+test("changed answers are a new enquiry with a new eventId", () => {
+  const store = memStore();
+  const a = eventIdFor(leadFingerprint(buildLeadBody(baseInput, {})), store);
+  const b = eventIdFor(leadFingerprint(buildLeadBody({ ...baseInput, message: "Different" }, {})), store);
+  assert.notEqual(a, b);
+  assert.equal(leadFingerprint(buildLeadBody(baseInput, {}, "tdx-aaaaaaaa")), leadFingerprint(buildLeadBody(baseInput, {}, "tdx-bbbbbbbb")), "eventId is not part of the fingerprint");
+});
+
+test("only network, timeout, rate-limit and server errors are retried automatically", () => {
+  for (const s of [0, 408, 429, 500, 502, 504]) assert.equal(isRetryable(s), true, String(s));
+  for (const s of [200, 400, 403, 404]) assert.equal(isRetryable(s), false, String(s));
+});
+
+test("server ledger delivers concurrent and repeated requests with one id exactly once", async () => {
+  __resetLeadLedger();
+  let calls = 0;
+  const deliver = async () => { calls++; await new Promise((r) => setTimeout(r, 20)); return { status: 200, body: { ok: true, duplicate: false } }; };
+  const [x, y] = await Promise.all([deliverOnce("tdx-qa-0001-ledger", deliver), deliverOnce("tdx-qa-0001-ledger", deliver)]);
+  const z = await deliverOnce("tdx-qa-0001-ledger", deliver);
+  assert.equal(calls, 1);
+  assert.equal(x.body.ok, true); assert.equal(y.body.replayed, true); assert.equal(z.body.replayed, true);
+});
+
+test("server ledger lets a failed delivery be retried and dispatches integrations once", async () => {
+  __resetLeadLedger();
+  let calls = 0;
+  const fail = async () => { calls++; return { status: 504, body: { ok: false } }; };
+  const ok = async () => { calls++; return { status: 200, body: { ok: true, duplicate: true } }; };
+  assert.equal((await deliverOnce("tdx-qa-0002-ledger", fail)).status, 504);
+  assert.equal((await deliverOnce("tdx-qa-0002-ledger", ok)).body.ok, true);
+  assert.equal(calls, 2);
+  assert.equal(markIntegrated("tdx-qa-0002-ledger"), true);
+  assert.equal(markIntegrated("tdx-qa-0002-ledger"), false);
+});
+
+test("every calculator currency formats correctly and has valid slider ranges", () => {
+  const expect = { USD: "$", INR: "₹", GBP: "£", EUR: "€", AED: "AED", AUD: "$", CAD: "$", SGD: "$" };
+  for (const c of CURRENCIES) {
+    const p = PRESETS[c];
+    assert.ok(formatMoney(1234, c).includes(expect[c]), `${c}: ${formatMoney(1234, c)}`);
+    for (const [v, max] of [[p.spend, p.spendMax], [p.cpl, p.cplMax], [p.dealValue, p.dealMax]]) assert.ok(v > 0 && v <= max, c);
+    // Results are the same arithmetic in every currency: no hidden exchange rates.
+    const r = calculate(p);
+    assert.equal(Math.round(r.leads * 1000) / 1000, Math.round((p.spend / p.cpl) * 1000) / 1000);
+  }
 });
