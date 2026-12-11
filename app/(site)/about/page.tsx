@@ -103,11 +103,10 @@ export default function AboutPage() {
             <Kicker tone="signal">Founder</Kicker>
             <h2 className="t-h2 mt-5">Gautam Punj</h2>
             <p className="t-lead mt-6 max-w-[50ch] text-tdx-mist/80">
-              Gautam leads strategy across Meta Ads, Google Ads, funnel architecture, tracking and AI automation. He teaches the same methods through TDX Academy and the TDX Live workshops.
+              Gautam leads strategy across Meta Ads, Google Ads, funnel architecture, tracking and AI automation.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="btn btn-signal" data-cta-id="about-book" href="/contact?journey=business#start">Book a strategy call <span aria-hidden="true" className="arr">→</span></Link>
-              <Link className="btn btn-ghost" data-cta-id="about-academy" href="/courses">TDX Academy</Link>
             </div>
           </div>
         </Container>

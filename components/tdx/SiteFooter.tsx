@@ -37,7 +37,6 @@ const COLUMNS: { title: string; links: [string, string][] }[] = [
       ["Agency partners", "/agency-partners"],
       ["Contact", "/contact"],
       ["Learning hub", "/blog"],
-      ["TDX Academy", "/courses"],
       ["Privacy policy", "/privacy-policy"],
     ],
   },

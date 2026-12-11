@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Container, JsonLd, Kicker, PageHero, SITE, breadcrumbLd } from "@/components/tdx/Primitives";
 
-const TITLE = "Our Work: Campaigns, Products and Funnels | Technocrats Digimate";
-const DESC = "Campaign creative, funnels and AI products built and run by Technocrats Digimate. Own work shown with dates and context; client work published only with approval.";
+const TITLE = "Our Work: Products, Funnels and Platforms | Technocrats Digimate";
+const DESC = "Funnels, paid checkout flows and AI products built and run by Technocrats Digimate. Own work shown with dates and context; client work published only with approval.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -30,14 +30,6 @@ const PRODUCTS = [
     href: "https://tdxlive.technocratsdigimate.com/ai-visibility-audit?utm_source=technocratsdigimate&utm_medium=referral&utm_campaign=tdx2_work",
     alt: "TDX AI Visibility Audit sales page showing the $99 offer and report contents",
   },
-  {
-    img: "/assets/work/product-tdx-live.jpg",
-    title: "TDX Live: workshop registration platform",
-    what: "Event landing page, paid registration, confirmation emails and conversion tracking for live cohorts.",
-    meta: "Platform · Nov 2026 cohort shown (registration closed)",
-    href: "https://tdxlive.technocratsdigimate.com/?utm_source=technocratsdigimate&utm_medium=referral&utm_campaign=tdx2_work",
-    alt: "TDX Live four-day AI workshop landing page with founder photo",
-  },
 ];
 
 export default function WorkPage() {
@@ -46,7 +38,7 @@ export default function WorkPage() {
       <JsonLd data={breadcrumbLd([["Home", "/"], ["Our work", "/work"]])} />
       <PageHero
         kicker="Our work"
-        lead="Our own products, campaigns and funnels, shown with dates and context. Client work appears here only with written approval."
+        lead="Our own products and funnels, shown with dates and context. Client work appears here only with written approval."
         title={
           <>
             Built, launched and <span className="t-serif text-tdx-sand">running.</span>
@@ -91,29 +83,6 @@ export default function WorkPage() {
                   </a>
                 </div>
               </article>
-            ))}
-          </div>
-        </Container>
-      </section>
-
-      <section className="on-paper bg-tdx-paper py-24 text-tdx-ink md:py-32">
-        <Container>
-          <Kicker tone="stone">Campaign creative · TDX Creative</Kicker>
-          <h2 className="t-h2 mt-5 max-w-[16ch]">TDX Live workshop, <span className="t-serif text-tdx-sand-ink">Nov 2026.</span></h2>
-          <p className="mt-5 max-w-[60ch] text-tdx-stone">Two concepts, each produced in landscape feed and 9:16 story formats for Meta placements. Our own campaign, so no performance claims are made here.</p>
-          <div className="mt-12 grid gap-5 md:grid-cols-12">
-            {[
-              ["/assets/work/workshop-landscape.jpg", 1536, 1024, "md:col-span-8", "Concept A · Feed 3:2", "Workshop ad: 4-day AI marketing workshop with Gautam Punj, ₹999"],
-              ["/assets/work/workshop-vertical.jpg", 941, 1672, "md:col-span-4", "Concept A · Story 9:16", "Workshop ad, vertical story version"],
-              ["/assets/work/turn-ai-vertical.jpg", 941, 1672, "md:col-span-4", "Concept B · Story 9:16", "Ad: Turn AI into your business growth engine, vertical version"],
-              ["/assets/work/turn-ai-landscape.jpg", 1536, 1024, "md:col-span-8", "Concept B · Feed 3:2", "Ad: Turn AI into your business growth engine, landscape version"],
-            ].map(([src, w, h, span, cap, alt], i) => (
-              <figure className={`${span}`} data-reveal key={src as string} style={{ ["--rv-i" as string]: i % 2 }}>
-                <div className="flex h-full items-center justify-center overflow-hidden rounded-[20px] bg-tdx-ink">
-                  <Image alt={alt as string} className="h-auto max-h-[620px] w-auto" height={h as number} sizes="(min-width: 768px) 60vw, 100vw" src={src as string} width={w as number} />
-                </div>
-                <figcaption className="t-kicker mt-3 text-tdx-stone">{cap}</figcaption>
-              </figure>
             ))}
           </div>
         </Container>

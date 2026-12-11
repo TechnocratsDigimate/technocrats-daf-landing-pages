@@ -374,78 +374,6 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* 07 · Creative studio + selected work */}
-      <section
-        className="on-paper bg-tdx-paper py-24 text-tdx-ink md:py-32"
-        id="work"
-      >
-        <Container>
-          <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
-            <div data-reveal>
-              <Kicker tone="stone">TDX Creative · Selected work</Kicker>
-              <h2 className="t-h2 mt-5 max-w-[15ch]">
-                Creative built to be{" "}
-                <span className="t-serif text-tdx-sand-ink">tested.</span>
-              </h2>
-            </div>
-            <ArrowLink
-              className="text-tdx-ink"
-              cta="home-all-work"
-              href="/work"
-            >
-              All work
-            </ArrowLink>
-          </div>
-          <div className="mt-14 grid gap-5 md:grid-cols-12">
-            <figure className="group md:col-span-7" data-reveal>
-              <div className="overflow-hidden rounded-[22px] bg-tdx-ink">
-                <Image
-                  alt="TDX Live AI Marketing Workshop ad featuring Gautam Punj, landscape format"
-                  className="h-auto w-full transition-transform duration-700 group-hover:scale-[1.02]"
-                  height={1024}
-                  sizes="(min-width: 768px) 56vw, 100vw"
-                  src="/assets/work/workshop-landscape.jpg"
-                  width={1536}
-                />
-              </div>
-              <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[14px]">
-                <span className="font-semibold">
-                  TDX Live · 4-day AI marketing workshop
-                </span>
-                <span className="t-kicker text-tdx-stone">
-                  Own campaign · Meta ads · Nov 2026
-                </span>
-              </figcaption>
-            </figure>
-            <figure
-              className="group md:col-span-5"
-              data-reveal
-              style={{ ["--rv-i" as string]: 1 }}
-            >
-              <div className="overflow-hidden rounded-[22px] bg-tdx-ink">
-                <Image
-                  alt="TDX Live ad: Turn AI into your business growth engine, vertical story format"
-                  className="mx-auto h-auto max-h-[640px] w-auto transition-transform duration-700 group-hover:scale-[1.02]"
-                  height={1672}
-                  sizes="(min-width: 768px) 30vw, 80vw"
-                  src="/assets/work/turn-ai-vertical.jpg"
-                  width={941}
-                />
-              </div>
-              <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[14px]">
-                <span className="font-semibold">Story / Reels variant</span>
-                <span className="t-kicker text-tdx-stone">
-                  Own campaign · 9:16
-                </span>
-              </figcaption>
-            </figure>
-          </div>
-          <p className="mt-8 max-w-[70ch] text-[13px] text-tdx-stone">
-            Our own campaigns. Client work appears only with written approval.
-          </p>
-        </Container>
-      </section>
-
       {/* 08 · Agency partners */}
       <section className="relative overflow-hidden bg-tdx-ink py-24 md:py-32">
         <Container className="grid items-center gap-14 lg:grid-cols-[1fr_1fr]">
@@ -657,7 +585,7 @@ export default function HomePage() {
                 "/tdx-ai-visibility-baseline.html",
               ],
               ["Live products", "Free AI snapshot. $99 audit.", "/products"],
-              ["Our own campaigns", "Creative behind TDX Live.", "/work"],
+              ["Our work", "Products and funnels we built and run.", "/work"],
               [
                 "Open learning",
                 "Guides on ads, tracking and AI search.",

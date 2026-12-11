@@ -54,7 +54,6 @@ export const NAV: NavGroup[] = [
         links: [
           { label: "Learning hub", href: "/blog", note: "Guides on ads, tracking and AI" },
           { label: "Free resources", href: "/resources", note: "Checklists and field guides" },
-          { label: "TDX Academy", href: "/courses", note: "Courses and live workshops" },
         ],
       },
     ],
