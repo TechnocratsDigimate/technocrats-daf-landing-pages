@@ -3,7 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS, eventIdFor, leadFingerprint, settleLead, isRetryable } from "../lib/site/enquiry.ts";
-import { deliverOnce, markIntegrated, __resetLeadLedger } from "../lib/site/lead-ledger.ts";
+import { deliverOnce, markIntegrated, __resetLeadLedger, __simulateRestart } from "../lib/site/lead-ledger.ts";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Keep the ledger's claim file out of the shared temp dir while testing.
+process.env.TDX_LEDGER_DIR = mkdtempSync(join(tmpdir(), "tdx-ledger-test-"));
 import { calculate, PRESETS, CURRENCIES, formatMoney } from "../lib/site/calculator.ts";
 
 test("international phone numbers are accepted with a country code", () => {
@@ -135,6 +141,28 @@ test("server ledger lets a failed delivery be retried and dispatches integration
   assert.equal(calls, 2);
   assert.equal(markIntegrated("tdx-qa-0002-ledger"), true);
   assert.equal(markIntegrated("tdx-qa-0002-ledger"), false);
+});
+
+test("integration claims survive a server restart, so HubSpot/CAPI dispatch at most once per id", () => {
+  __resetLeadLedger();
+  assert.equal(markIntegrated("tdx-qa-0003-ledger"), true);
+  __simulateRestart();
+  assert.equal(markIntegrated("tdx-qa-0003-ledger"), false, "claim reloaded from file after restart");
+  assert.equal(markIntegrated("tdx-qa-0004-ledger"), true, "other ids unaffected");
+  __simulateRestart();
+  assert.equal(markIntegrated("tdx-qa-0004-ledger"), false);
+});
+
+test("integration claim file ignores malformed and expired lines and never stores unsafe ids", () => {
+  __resetLeadLedger();
+  const file = join(process.env.TDX_LEDGER_DIR, "integrated.log");
+  const old = Date.now() - 25 * 60 * 60 * 1000;
+  writeFileSync(file, `garbage\n${old} tdx-qa-expired\n${Date.now()} tdx-qa-live\n`);
+  __simulateRestart();
+  assert.equal(markIntegrated("tdx-qa-live"), false);
+  assert.equal(markIntegrated("tdx-qa-expired"), true, "expired claim (>24h) no longer blocks");
+  assert.equal(markIntegrated("bad id\n123 injected"), true);
+  assert.doesNotMatch(readFileSync(file, "utf8"), /injected/);
 });
 
 test("every calculator currency formats correctly and has valid slider ranges", () => {

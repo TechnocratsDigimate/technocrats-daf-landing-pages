@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EnquiryForm } from "@/components/tdx/EnquiryForm";
+import { PartnershipMotion } from "@/components/tdx/PartnershipMotion";
 import { ArrowLink, Container, JsonLd, Kicker, PageHero, SITE, StatusPill, breadcrumbLd } from "@/components/tdx/Primitives";
 
 const TITLE = "White-Label Agency Partner: Performance, AI & Creative Delivery | Technocrats Digimate";
@@ -129,6 +130,7 @@ export default function AgencyPartnersPage() {
                 <li className="flex gap-3" key={x}><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-tdx-signal" />{x}</li>
               ))}
             </ul>
+            <PartnershipMotion />
           </div>
           <ol className="relative border-l border-white/10 pl-8">
             {STEPS.map(([t, d], i) => (
