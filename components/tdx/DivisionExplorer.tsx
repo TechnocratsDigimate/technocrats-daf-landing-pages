@@ -111,7 +111,7 @@ export function DivisionExplorer() {
             <dd className="mt-2 text-[19px] font-medium leading-snug tracking-[-0.02em]">{d.problem}</dd>
           </div>
           <div>
-            <dt className="t-kicker" style={{ color: d.color }}>Outcome</dt>
+            <dt className="t-kicker" style={{ color: d.color === "#F02D2B" ? "#FF5C57" : d.color }}>Outcome</dt>
             <dd className="mt-2 text-[19px] font-medium leading-snug tracking-[-0.02em]">{d.outcome}</dd>
           </div>
         </dl>

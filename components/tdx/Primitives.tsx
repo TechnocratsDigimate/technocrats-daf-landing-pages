@@ -8,7 +8,7 @@ export function Container({ children, className = "" }: { children: ReactNode; c
 }
 
 export function Kicker({ children, className = "", tone = "mute" }: { children: ReactNode; className?: string; tone?: "mute" | "signal" | "ice" | "sand" | "stone" }) {
-  const c = { mute: "text-tdx-mute", signal: "text-tdx-signal", ice: "text-tdx-ice", sand: "text-tdx-sand", stone: "text-tdx-stone" }[tone];
+  const c = { mute: "text-tdx-mute", signal: "text-tdx-signal-soft", ice: "text-tdx-ice", sand: "text-tdx-sand", stone: "text-tdx-stone" }[tone];
   return <p className={`t-kicker ${c} ${className}`}>{children}</p>;
 }
 

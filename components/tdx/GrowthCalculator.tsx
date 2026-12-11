@@ -90,7 +90,7 @@ export function GrowthCalculator() {
           <Slider display={`${lift}%`} id={`${uid}-l`} label="Scenario: improve conversion by" max={60} min={0} onChange={(n) => { touch(); setLift(n); }} step={5} value={lift} />
           <p className="mt-4 text-[14px] text-tdx-mist">
             Revenue becomes <span className="font-semibold text-white">{m(better.revenue)}</span>
-            {" "}(<span className="text-tdx-signal">{base.revenue ? `+${m(better.revenue - base.revenue)}` : "–"}</span>) on the same spend, with cost per customer at {better.customers ? m(better.cac) : "–"}.
+            {" "}(<span className="text-tdx-signal-soft">{base.revenue ? `+${m(better.revenue - base.revenue)}` : "–"}</span>) on the same spend, with cost per customer at {better.customers ? m(better.cac) : "–"}.
           </p>
         </div>
         <p className="mt-5 text-[12.5px] leading-5 text-tdx-mute">

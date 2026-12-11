@@ -31,6 +31,7 @@ const config: Config = {
           mist: "#D1D9E3",
           mute: "#94A1B2",
           signal: "#F02D2B",
+          "signal-soft": "#FF5C57",
           "signal-ink": "#C42820",
           ice: "#9CC3FF",
           "ice-ink": "#2F5FB0",

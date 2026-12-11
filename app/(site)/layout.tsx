@@ -11,7 +11,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('tdx-site')" }} />
       <a className="skip" href="#main">Skip to content</a>
       <SiteHeader />
-      <main id="main">{children}</main>
+      <main id="main" tabIndex={-1} className="outline-none">{children}</main>
       <SiteFooter />
       <Behaviours />
     </div>

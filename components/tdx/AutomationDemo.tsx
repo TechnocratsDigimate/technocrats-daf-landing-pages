@@ -89,7 +89,7 @@ export function AutomationDemo() {
                   {state === "done" ? "✓" : ""}
                 </span>
                 <span className={`t-mono text-[12px] uppercase tracking-[0.12em] ${state === "idle" ? "text-tdx-mute" : "text-tdx-ice"}`}>{t}</span>
-                <span className={state === "idle" ? "text-tdx-mute/70" : "text-tdx-paper"}>{d}</span>
+                <span className={state === "idle" ? "text-tdx-mute" : "text-tdx-paper"}>{d}</span>
               </li>
             );
           })}

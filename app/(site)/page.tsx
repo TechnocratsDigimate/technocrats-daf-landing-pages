@@ -185,7 +185,7 @@ export default function HomePage() {
             </div>
           </div>
           <Container>
-            <p className="mt-4 text-[12px] text-tdx-mute/70">
+            <p className="mt-4 text-[12px] text-tdx-mute">
               Platforms we work in daily. Not partnerships or endorsements.
             </p>
           </Container>
