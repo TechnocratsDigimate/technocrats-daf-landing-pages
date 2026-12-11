@@ -68,7 +68,17 @@ export default function WorkPage() {
                       <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
                       <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
                     </div>
-                    <Image alt={p.alt} fetchPriority={i === 0 ? "high" : undefined} loading={i === 0 ? "eager" : "lazy"} className="h-auto w-full transition-transform duration-700 group-hover:scale-[1.015]" height={900} quality={60} sizes="(min-width: 1024px) 64vw, calc(100vw - 40px)" src={p.img} width={1440} />
+                    <picture>
+                      {i === 0 && (
+                        <source
+                          media="(max-width: 639px)"
+                          sizes="calc(100vw - 40px)"
+                          srcSet="/assets/work/product-ai-snapshot-384.webp 384w, /assets/work/product-ai-snapshot-640.webp 640w, /assets/work/product-ai-snapshot-828.webp 828w"
+                          type="image/webp"
+                        />
+                      )}
+                      <Image alt={p.alt} fetchPriority={i === 0 ? "high" : undefined} loading={i === 0 ? "eager" : "lazy"} className="h-auto w-full transition-transform duration-700 group-hover:scale-[1.015]" height={900} quality={60} sizes="(min-width: 1440px) 896px, (min-width: 1024px) 64vw, (min-width: 768px) calc(100vw - 64px), calc(100vw - 40px)" src={p.img} width={1440} />
+                    </picture>
                   </div>
                   <figcaption className="sr-only">Screenshot captured 11 Dec 2026.</figcaption>
                 </figure>

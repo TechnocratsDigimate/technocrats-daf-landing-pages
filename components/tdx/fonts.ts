@@ -9,13 +9,10 @@ export const sans = localFont({
 });
 
 export const serif = localFont({
-  src: [
-    { path: "../../app/fonts/instrument-serif-latin-400-italic.woff2", style: "italic", weight: "400" },
-    { path: "../../app/fonts/instrument-serif-latin-400-normal.woff2", style: "normal", weight: "400" },
-  ],
+  // Only the italic cut is used (.t-serif is always italic). Preloaded: it renders in the hero headline.
+  src: [{ path: "../../app/fonts/instrument-serif-latin-400-italic.woff2", style: "italic", weight: "400" }],
   variable: "--font-tdx-serif",
   display: "swap",
-  preload: false,
 });
 
 export const mono = localFont({
@@ -23,7 +20,6 @@ export const mono = localFont({
   weight: "400",
   variable: "--font-tdx-mono",
   display: "swap",
-  preload: false,
 });
 
 export const fontVariables = `${sans.variable} ${serif.variable} ${mono.variable}`;

@@ -60,11 +60,18 @@
   transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
   transition-delay: calc(var(--rv-i, 0) * 70ms);
 }
+.rv-armed .tdx [data-reveal]:focus-within { opacity: 1; transform: none; transition: none; }
 
 /* Hero line mask reveal (transform only, so LCP text paints immediately). */
 .tdx .mask-line { display: block; overflow: hidden; padding-bottom: 0.06em; margin-bottom: -0.06em; }
 .tdx .mask-line > span { display: block; animation: tdx-rise 1.1s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 90ms); }
 @keyframes tdx-rise { from { transform: translate3d(0, 105%, 0); } to { transform: none; } }
+
+@media (max-width: 767px) {
+  /* Keep the headline readable at first paint on mobile while retaining a short entrance. */
+  .tdx .mask-line > span { animation-name: tdx-rise-mobile; animation-duration: 380ms; }
+}
+@keyframes tdx-rise-mobile { from { transform: translate3d(0, 0.12em, 0); } to { transform: none; } }
 
 /* Marquee */
 .tdx .marquee { display: flex; width: max-content; }
@@ -111,14 +118,22 @@
 /* Consent banner on TDX 2.0 pages: compact corner card so it never covers hero copy or CTAs.
    The banner component itself (shared with protected pages) is not modified. */
 @media (min-width: 768px) {
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] {
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] {
     left: auto; right: 1.25rem; margin: 0; max-width: 360px; padding: 1rem;
   }
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] > div { flex-direction: column; align-items: stretch; }
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] > div > div:last-child { display: grid; grid-template-columns: 1fr 1fr; }
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] > div > div:last-child > a { grid-column: span 2; min-height: 0; padding: 0.25rem; }
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] > div { flex-direction: column; align-items: stretch; }
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] > div > div:last-child { display: grid; grid-template-columns: 1fr 1fr; }
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] > div > div:last-child > a { grid-column: span 2; min-height: 0; padding: 0.25rem; }
 }
 @media (max-width: 767px) {
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] { padding: 0.75rem; }
-  html:has(.tdx) section[aria-labelledby="cookie-consent-title"] #cookie-consent-description { font-size: 12.5px; line-height: 1.35; }
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] { padding: 0.75rem; }
+  html.tdx-site section[aria-labelledby="cookie-consent-title"] #cookie-consent-description { font-size: 12.5px; line-height: 1.35; }
 }
+
+/* While the consent banner is open: content can always scroll clear of it, and focused fields scroll above it. */
+html.tdx-site.tdx-consent-open { scroll-padding-bottom: var(--tdx-consent-h, 0px); }
+html.tdx-site.tdx-consent-open .tdx { padding-bottom: var(--tdx-consent-h, 0px); }
+
+/* Skip layout/paint of off-screen sections until they approach the viewport (big first-load saving).
+   "auto" remembers the real size once rendered, so scroll position stays stable. */
+.tdx main > section:not(:first-child) { content-visibility: auto; contain-intrinsic-size: auto 900px; }

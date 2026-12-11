@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
+import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -24,6 +25,7 @@ type LeadRequest = {
   consentStatus?: string;
   answers?: Record<string, string | string[]>;
   utm?: Record<string, string>;
+  eventId?: string;
 };
 
 function isValidLeadRequest(body: LeadRequest) {
@@ -102,7 +104,7 @@ function buildLeadPayload(body: LeadRequest) {
   };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   let body: LeadRequest;
 
   try {
@@ -132,62 +134,87 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: "Missing required lead fields." }, { status: 400 });
   }
 
-  const payload = buildLeadPayload(body);
+  const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
+  const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
+  const analyticsConsent = isTdxEnquiry && request.cookies.get("td_tracking_consent")?.value === "accepted";
+  if (isTdxEnquiry) {
+    const fields = body.answers || {};
+    const getText = (key: string) => typeof fields[key] === "string" ? fields[key] : "";
+    const country = getText("location");
+    const errors = validateStepOne({
+      name: getText("name"),
+      email: getText("email"),
+      company: getText("businessName"),
+      service: getText("businessType"),
+      country,
+      consent: body.consentStatus === "contact_consent_accepted",
+    });
+    if (Object.keys(errors).length || validatePhone(getText("whatsapp"), country)) {
+      return NextResponse.json({ ok: false, message: "Check your contact details and consent, then try again." }, { status: 400 });
+    }
+  }
+  const payload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body);
 
   // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
   // Meta CAPI so test submissions reach only the configured (mock) webhook.
   const qaIsolated = process.env.LEADS_QA_ISOLATION === "true";
 
-  // HubSpot Forms API — fire and forget, never blocks lead submission
-  const HS_PORTAL_ID = "246581458";
-  const HS_FORM_GUID = "92e3fb71-11c2-400b-bef9-0f5b26e4637c";
-  const nameParts = (payload.name || "").trim().split(/\s+/);
-  const hsFields: { name: string; value: string }[] = [
-    { name: "firstname", value: nameParts[0] || "" },
-    { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
-    { name: "phone", value: payload.phone || "" },
-  ];
-  if (payload.email) hsFields.push({ name: "email", value: payload.email });
-  if (payload.city) hsFields.push({ name: "city", value: payload.city });
+  function sendIntegrations() {
+    // HubSpot Forms API — fire and forget, never blocks lead submission
+    const HS_PORTAL_ID = "246581458";
+    const HS_FORM_GUID = "92e3fb71-11c2-400b-bef9-0f5b26e4637c";
+    const nameParts = (payload.name || "").trim().split(/\s+/);
+    const hsFields: { name: string; value: string }[] = [
+      { name: "firstname", value: nameParts[0] || "" },
+      { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
+      { name: "phone", value: payload.phone || "" },
+    ];
+    if (payload.email) hsFields.push({ name: "email", value: payload.email });
+    if (payload.city) hsFields.push({ name: "city", value: payload.city });
 
-  if (!qaIsolated) fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fields: hsFields }),
-    cache: "no-store",
-  }).catch((err) => console.error("[/api/leads] HubSpot form submission failed.", err));
-
-  // Meta Conversions API — server-side Lead event (fire and forget)
-  const CAPI_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
-  const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
-  if (CAPI_TOKEN && !qaIsolated) {
-    const userData: Record<string, string> = {};
-    if (payload.email) userData.em = sha256(payload.email);
-    if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
-
-    const capiPayload = {
-      data: [
-        {
-          event_name: "Lead",
-          event_time: Math.floor(Date.now() / 1000),
-          action_source: "website",
-          event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
-          user_data: userData,
-          custom_data: {
-            niche: payload.niche,
-            funnel_type: payload.funnelType,
-          },
-        },
-      ],
-    };
-
-    fetch(`https://graph.facebook.com/v19.0/${PIXEL_ID}/events?access_token=${CAPI_TOKEN}`, {
+    if (!qaIsolated) fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(capiPayload),
+      body: JSON.stringify({ fields: hsFields }),
       cache: "no-store",
-    }).catch((err) => console.error("[/api/leads] Meta CAPI event failed.", err));
+    }).catch((err) => console.error("[/api/leads] HubSpot form submission failed.", err));
+
+    // Meta Conversions API — server-side Lead event (fire and forget)
+    const CAPI_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
+    const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
+    if (CAPI_TOKEN && !qaIsolated && (!isTdxEnquiry || analyticsConsent)) {
+      const userData: Record<string, string> = {};
+      if (payload.email) userData.em = sha256(payload.email);
+      if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
+
+      const capiPayload = {
+        data: [
+          {
+            event_name: "Lead",
+            // Same id as the browser Pixel Lead event, so Meta counts one conversion, not two.
+            ...(leadEventId ? { event_id: leadEventId } : {}),
+            event_time: Math.floor(Date.now() / 1000),
+            action_source: "website",
+            event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
+            user_data: userData,
+            custom_data: {
+              niche: payload.niche,
+              funnel_type: payload.funnelType,
+            },
+          },
+        ],
+      };
+
+      fetch(`https://graph.facebook.com/v19.0/${PIXEL_ID}/events?access_token=${CAPI_TOKEN}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(capiPayload),
+        cache: "no-store",
+      }).catch((err) => console.error("[/api/leads] Meta CAPI event failed.", err));
+    }
   }
+
+  if (!isTdxEnquiry) sendIntegrations();
 
   if (!process.env.LEAD_WEBHOOK_URL) {
     console.error(
@@ -233,12 +260,21 @@ export async function POST(request: Request) {
       );
     }
 
-    let duplicate = false;
-    try {
-      const webhookBody = (await webhookResponse.json()) as { ok?: boolean; duplicate?: boolean };
-      duplicate = webhookBody.duplicate === true;
-    } catch {
-      // Apps Script may not always return parseable JSON — treat as non-duplicate
+    const acknowledgement = await webhookResponse.json().catch(() => null) as {
+      ok?: boolean;
+      success?: boolean;
+      duplicate?: boolean;
+    } | null;
+    const duplicate = acknowledgement?.duplicate === true;
+    if (isTdxEnquiry) {
+      if (acknowledgement?.ok === false || acknowledgement?.success === false ||
+          (acknowledgement?.ok !== true && acknowledgement?.success !== true)) {
+        return NextResponse.json(
+          { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+          { status: 502 }
+        );
+      }
+      if (!duplicate) sendIntegrations();
     }
 
     return NextResponse.json({ ok: true, duplicate });

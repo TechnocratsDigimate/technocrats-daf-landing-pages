@@ -2,7 +2,7 @@
 // Run: node --test scripts/test-tdx-site.mjs   (Node 22.18+ strips TypeScript types natively.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, JOURNEYS } from "../lib/site/enquiry.ts";
+import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS } from "../lib/site/enquiry.ts";
 import { calculate, PRESETS } from "../lib/site/calculator.ts";
 
 test("international phone numbers are accepted with a country code", () => {
@@ -71,4 +71,14 @@ test("calculator arithmetic is correct and safe on bad input", () => {
   assert.deepEqual(z, { leads: 0, customers: 0, revenue: 0, roas: 0, cac: 0 });
   assert.equal(calculate({ spend: 100, cpl: 1, closeRate: 500, dealValue: 1 }).customers, 100);
   assert.ok(PRESETS.INR.spend > 0 && PRESETS.USD.spend > 0);
+});
+
+test("each enquiry gets a unique Meta dedup event id that the server will accept", () => {
+  const a = newLeadEventId();
+  const b = newLeadEventId();
+  assert.notEqual(a, b);
+  for (const id of [a, b]) assert.match(id, /^tdx-[A-Za-z0-9-]{8,64}$/);
+  const input = { journey: "business", name: "QA Test", email: "qa@example.org", company: "QA", service: "Performance marketing", country: "Canada", consent: true, source: "test", pagePath: "/contact" };
+  assert.equal(buildLeadBody(input, {}, a).eventId, a);
+  assert.equal("eventId" in buildLeadBody(input, {}), false);
 });

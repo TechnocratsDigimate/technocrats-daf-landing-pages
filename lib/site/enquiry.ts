@@ -99,7 +99,14 @@ export function validateStepOne(v: Pick<EnquiryInput, "name" | "email" | "compan
 }
 
 /** Builds the body for the existing /api/leads pipeline (legacy handler shape: niche + page + answers). */
-export function buildLeadBody(v: EnquiryInput, utm: Record<string, string>) {
+/** One id per enquiry, shared by the browser Pixel and the server CAPI event so Meta can deduplicate them. */
+export function newLeadEventId() {
+  const c = typeof globalThis.crypto !== "undefined" ? globalThis.crypto : undefined;
+  if (c && typeof c.randomUUID === "function") return `tdx-${c.randomUUID()}`;
+  return `tdx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export function buildLeadBody(v: EnquiryInput, utm: Record<string, string>, eventId?: string) {
   const j = JOURNEYS[v.journey];
   const website = /\.[a-z]{2,}/i.test(v.company) && !/\s/.test(v.company.trim()) ? v.company.trim() : "";
   return {
@@ -108,6 +115,7 @@ export function buildLeadBody(v: EnquiryInput, utm: Record<string, string>) {
     pagePath: v.pagePath,
     formType: `tdx_${v.journey}_enquiry`,
     consentStatus: "contact_consent_accepted",
+    ...(eventId ? { eventId } : {}),
     answers: {
       name: v.name.trim(),
       email: v.email.trim().toLowerCase(),

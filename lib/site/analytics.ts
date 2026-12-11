@@ -1,6 +1,6 @@
 "use client";
 
-import { hasTrackingConsent } from "@/lib/tracking";
+import { getStoredUtmParameters, hasTrackingConsent } from "@/lib/tracking";
 
 /**
  * TDX 2.0 measurement. Consent-gated exactly like lib/tracking.ts (nothing is pushed before the
@@ -25,5 +25,36 @@ export function tdxTrack(event: TdxEvent, props: Props = {}) {
   const w = window as Window & { dataLayer?: Record<string, unknown>[] };
   w.dataLayer = w.dataLayer || [];
   w.dataLayer.push({ event, page_path: window.location.pathname, ...props });
+  return true;
+}
+
+type TrackedWindow = Window & {
+  dataLayer?: Record<string, unknown>[];
+  fbq?: (...args: unknown[]) => void;
+};
+
+/**
+ * Consented TDX enquiry conversion. Mirrors lib/tracking.ts trackLeadSubmitted("growth") (same
+ * `lead_submitted` dataLayer event, payload and Pixel calls) and adds `event_id`/`eventID`, the id the
+ * server also sends to Meta CAPI, so the browser and server Lead events deduplicate to one conversion.
+ */
+export function tdxTrackLead(eventId: string) {
+  if (typeof window === "undefined" || !hasTrackingConsent()) return false;
+  const w = window as TrackedWindow;
+  const payload: Record<string, string> = {};
+  const raw: Record<string, string | undefined> = {
+    ...getStoredUtmParameters(),
+    pagePath: window.location.pathname,
+    timestamp: new Date().toISOString(),
+    funnelType: "growth",
+    event_id: eventId,
+  };
+  for (const [k, v] of Object.entries(raw)) if (v !== undefined && v !== "") payload[k] = v;
+  w.dataLayer = w.dataLayer || [];
+  w.dataLayer.push({ event: "lead_submitted", ...payload });
+  if (w.fbq && process.env.NEXT_PUBLIC_META_PIXEL_ID) {
+    w.fbq("trackCustom", "LeadSubmitted", payload);
+    w.fbq("track", "Lead", { value: 0, currency: "INR" }, { eventID: eventId });
+  }
   return true;
 }

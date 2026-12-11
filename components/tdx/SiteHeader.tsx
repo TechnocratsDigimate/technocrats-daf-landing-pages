@@ -31,6 +31,7 @@ export function SiteHeader() {
   const [mobile, setMobile] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  const mobileToggle = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -49,6 +50,9 @@ export function SiteHeader() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        if (mobileToggle.current?.getAttribute("aria-expanded") === "true") mobileToggle.current.focus();
+        const expanded = navRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+        if (expanded && navRef.current?.contains(document.activeElement)) expanded.focus();
         setOpen(null);
         setMobile(false);
       }
@@ -153,6 +157,7 @@ export function SiteHeader() {
             aria-label={mobile ? "Close menu" : "Open menu"}
             className="grid h-11 w-11 place-items-center rounded-full border border-white/15 lg:hidden"
             onClick={() => setMobile((m) => !m)}
+            ref={mobileToggle}
             type="button"
           >
             <span aria-hidden="true" className="relative block h-3 w-5">

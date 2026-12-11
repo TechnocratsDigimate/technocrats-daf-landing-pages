@@ -7,6 +7,8 @@ import { Behaviours } from "@/components/tdx/Behaviours";
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={`tdx ${fontVariables}`}>
+      {/* Marks TDX pages before first paint (replaces a costly html:has(.tdx) selector). */}
+      <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('tdx-site')" }} />
       <a className="skip" href="#main">Skip to content</a>
       <SiteHeader />
       <main id="main">{children}</main>

@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { getStoredUtmParameters, trackLeadSubmitted } from "@/lib/tracking";
-import { tdxTrack } from "@/lib/site/analytics";
-import { COUNTRIES, JOURNEYS, type Journey, budgetsFor, buildLeadBody, validatePhone, validateStepOne } from "@/lib/site/enquiry";
+import { getStoredUtmParameters } from "@/lib/tracking";
+import { tdxTrack, tdxTrackLead } from "@/lib/site/analytics";
+import { COUNTRIES, JOURNEYS, type Journey, budgetsFor, buildLeadBody, newLeadEventId, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 
 const BOOKING_URL = process.env.NEXT_PUBLIC_BOOKING_URL || "";
 const TIMELINES = ["This month", "Next 1–3 months", "Later this year", "Just researching"];
@@ -31,7 +31,7 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const started = useRef(false);
-  const mountedAt = useRef(0);
+  const submitting = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const [prevInitial, setPrevInitial] = useState(initial);
@@ -39,9 +39,6 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
     setPrevInitial(initial);
     setJourney(initial);
   }
-  useEffect(() => {
-    mountedAt.current = Date.now();
-  }, []);
   useEffect(() => {
     if (step > 1) headingRef.current?.focus();
   }, [step]);
@@ -70,31 +67,37 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();
+    if (submitting.current) return;
     const phoneErr = validatePhone(v.phone, v.country);
     if (phoneErr) {
       setErrors({ phone: phoneErr });
       document.getElementById(`${uid}-phone`)?.focus();
       return;
     }
-    // Spam guards: hidden honeypot and a minimum human completion time. Bots get a silent success.
-    if (v.trap || Date.now() - mountedAt.current < 3000) {
+    // The honeypot filters automated fills without discarding fast legitimate enquiries.
+    if (v.trap) {
       setStep(3);
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setFailure("");
     try {
-      const body = buildLeadBody({ ...v, journey, source, pagePath: window.location.pathname }, getStoredUtmParameters());
+      const eventId = newLeadEventId();
+      const body = buildLeadBody({ ...v, journey, source, pagePath: window.location.pathname }, getStoredUtmParameters(), eventId);
       const res = await fetch("/api/leads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; duplicate?: boolean; message?: string };
       if (!res.ok || !data.ok) throw new Error(data.message || `Request failed (${res.status})`);
-      trackLeadSubmitted("growth");
-      tdxTrack("tdx_enquiry_submit", { journey, service: v.service, country: v.country, budget: v.budget || "skipped" });
+      if (!data.duplicate) {
+        tdxTrackLead(eventId);
+        tdxTrack("tdx_enquiry_submit", { journey, service: v.service, country: v.country, budget: v.budget || "skipped" });
+      }
       setStep(3);
     } catch (error) {
       tdxTrack("tdx_enquiry_error", { journey });
       setFailure(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
