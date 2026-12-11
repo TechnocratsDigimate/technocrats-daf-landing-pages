@@ -72,3 +72,23 @@ send again) and confirm no second row, then delete the QA row.
 
 Until Version 4 is deployed the website still de-duplicates retries within the running server process
 (`lib/site/lead-ledger.ts`), but a retry after a server restart could store a second row.
+
+### Version 4 notification outbox (added before release closure)
+
+Every new row is written with **AH "Notification status" = `pending`** and **AI "Form type"**. After the row is
+stored the operator email is attempted and AH becomes `sent`, `not_applicable`, `quota_limited`, `busy` or
+`failed xN`. A notification problem never fails the request: the lead stays stored and acknowledged.
+
+`reconcileNotifications()` retries rows whose AH is `pending` (older than 2 minutes), `busy`, `quota_limited` or
+`failed xN`. After 5 failures AH becomes `dead x5`: follow those rows up by hand (filter column AH). Notified request
+ids are kept (last 1,000, across days) and checked before sending, so a retry after a lost status write never
+sends a second email. Run `installNotificationReconciler` once from the editor to create the 15-minute trigger.
+
+Script properties (Project Settings → Script properties; never taken from a request):
+`RECEIVER_ENV=staging` prefixes every subject with `[STAGING]`; `NOTIFY_TO` overrides the operator inbox.
+
+Headers to add before deploying Version 4: `Request ID` (AG1), `Notification status` (AH1), `Form type` (AI1),
+plus the Version 3 headers Y1–AF1 if Version 3 was never deployed.
+
+Website side: a deployment that is not technocratsdigimate.com (or `TDX_DEPLOY_ENV=staging`) posts only to
+`LEAD_WEBHOOK_URL_STAGING`; it never uses the production receiver. See `lib/site/deploy-env.ts`.
