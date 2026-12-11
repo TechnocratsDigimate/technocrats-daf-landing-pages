@@ -134,6 +134,10 @@ export async function POST(request: Request) {
 
   const payload = buildLeadPayload(body);
 
+  // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
+  // Meta CAPI so test submissions reach only the configured (mock) webhook.
+  const qaIsolated = process.env.LEADS_QA_ISOLATION === "true";
+
   // HubSpot Forms API — fire and forget, never blocks lead submission
   const HS_PORTAL_ID = "246581458";
   const HS_FORM_GUID = "92e3fb71-11c2-400b-bef9-0f5b26e4637c";
@@ -146,7 +150,7 @@ export async function POST(request: Request) {
   if (payload.email) hsFields.push({ name: "email", value: payload.email });
   if (payload.city) hsFields.push({ name: "city", value: payload.city });
 
-  fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
+  if (!qaIsolated) fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ fields: hsFields }),
@@ -156,7 +160,7 @@ export async function POST(request: Request) {
   // Meta Conversions API — server-side Lead event (fire and forget)
   const CAPI_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
   const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
-  if (CAPI_TOKEN) {
+  if (CAPI_TOKEN && !qaIsolated) {
     const userData: Record<string, string> = {};
     if (payload.email) userData.em = sha256(payload.email);
     if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
