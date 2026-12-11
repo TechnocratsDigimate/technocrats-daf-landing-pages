@@ -1,4 +1,5 @@
 Fonts are SIL Open Font License 1.1, copied from Fontsource packages (Inter Tight, Instrument Serif, JetBrains Mono). Licence texts below.
+Modified 2026-12-11 for TDX 2.0: subset to Latin + site punctuation and variable weight axis limited (Inter Tight 400-700, JetBrains Mono static 400) with fontTools, to reduce page weight. No Reserved Font Names are declared, so the original names are kept as OFL 1.1 permits.
 
 == @fontsource-variable/inter-tight ==
 Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight) InterTight-Italic[wght].ttf: Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)

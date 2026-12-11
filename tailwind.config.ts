@@ -18,7 +18,30 @@ const config: Config = {
         signal: "#F02D2B",
         "signal-dark": "#D92321",
         gold: "#d6a84f",
-        "gold-soft": "#f3d58a"
+        "gold-soft": "#f3d58a",
+        // TDX 2.0 "Signal Editorial" tokens (additive; existing tokens unchanged)
+        tdx: {
+          ink: "#05080D",
+          night: "#0B1119",
+          deep: "#121A25",
+          rule: "#232E3C",
+          paper: "#F3F1EC",
+          bone: "#E7E3DA",
+          stone: "#5E5A54",
+          mist: "#D1D9E3",
+          mute: "#94A1B2",
+          signal: "#FF413D",
+          "signal-ink": "#C42820",
+          ice: "#9CC3FF",
+          "ice-ink": "#2F5FB0",
+          sand: "#E9C79B",
+          "sand-ink": "#8A5A1C"
+        }
+      },
+      fontFamily: {
+        "tdx-sans": ["var(--font-tdx-sans)", "Inter Tight", "system-ui", "sans-serif"],
+        "tdx-serif": ["var(--font-tdx-serif)", "Georgia", "serif"],
+        "tdx-mono": ["var(--font-tdx-mono)", "ui-monospace", "SFMono-Regular", "monospace"]
       },
       boxShadow: {
         gold: "0 18px 60px rgba(214, 168, 79, 0.16)"
