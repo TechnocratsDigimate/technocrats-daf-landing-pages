@@ -11,7 +11,7 @@ Living document. Updated at every pushed checkpoint. Last update: see git log fo
 | Deployed commit | `86cf84c7590591e8aca582013eedade837a526ad` (#24) |
 | TDX 2.0 development branch | `claude/tdx-website-redesign-y0xdbx` |
 | Latest development commit | see `git log -1 origin/claude/tdx-website-redesign-y0xdbx` |
-| Pull request | opened once the first full redesign checkpoint passes `npm run quality` (draft, not to be merged without founder approval) |
+| Pull request | https://github.com/TechnocratsDigimate/technocrats-daf-landing-pages/pull/25 (draft, not to be merged without founder approval) |
 | Staging | none exists. Preview locally (section 3). |
 
 **Not the apex site:** `TechnocratsDigimate/TDX-Live` serves `tdxlive.technocratsdigimate.com` (workshop and $99 AI Visibility Audit checkout). It is not changed by TDX 2.0.
