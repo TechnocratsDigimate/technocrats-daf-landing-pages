@@ -6,6 +6,7 @@ import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepO
 import { deliverOnce, __simulateRestart } from "../lib/site/lead-ledger.ts";
 import { enqueueIntegrations, drainOutbox, outboxStatus, requeueDead, housekeeping, BACKOFF_MS, MAX_ATTEMPTS, __configureOutbox, __resetOutbox } from "../lib/site/lead-outbox.ts";
 import { resolveDeployEnv, destinations } from "../lib/site/deploy-env.ts";
+import { trackingModeFor } from "../lib/site/tracking-mode.ts";
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -287,4 +288,17 @@ test("every calculator currency formats correctly and has valid slider ranges", 
     const r = calculate(p);
     assert.equal(Math.round(r.leads * 1000) / 1000, Math.round((p.spend / p.cpl) * 1000) / 1000);
   }
+});
+
+test("tracking loads the live GTM container only on production hosts", () => {
+  assert.equal(trackingModeFor("technocratsdigimate.com", "", ""), "production");
+  assert.equal(trackingModeFor("WWW.technocratsdigimate.com", "", ""), "production");
+  // Hostinger preview, localhost and look-alike hosts load nothing by default.
+  for (const h of ["agreeable-blanchedalmond-ferret-42.hostingersite.com", "localhost", "127.0.0.1", "technocratsdigimate.com.evil.test"]) {
+    assert.equal(trackingModeFor(h, "", ""), "off");
+  }
+  // A GTM environment (not the live container) can be enabled for staging; malformed values cannot.
+  assert.equal(trackingModeFor("localhost", "Abc123_-xyz", "env-7"), "staging");
+  assert.equal(trackingModeFor("localhost", "x&gtm_auth=1", "env-7"), "off");
+  assert.equal(trackingModeFor("localhost", "Abc123_-xyz", "live"), "off");
 });
