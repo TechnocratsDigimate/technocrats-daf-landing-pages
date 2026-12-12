@@ -4,7 +4,7 @@ const summary = JSON.parse(fs.readFileSync(".automation/summary.json", "utf8"));
 const logPath = "content/blog/automation-log.json";
 const log = JSON.parse(fs.readFileSync(logPath, "utf8"));
 
-if (summary.publicationMode !== "automatic") {
+if (summary.publicationMode !== "automatic" || summary.status !== "approved") {
   throw new Error("Only automatic publications may be written to the automatic ledger.");
 }
 
