@@ -4,12 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, chmodSync, readdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, chmodSync, readdirSync, writeFileSync, rmSync, existsSync, readFileSync, cpSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const CHILD = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "outbox-child.mjs");
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = join(HERE, "..", "..");
+const CHILD = join(HERE, "fixtures", "outbox-child.mjs");
 const NODE_ARGS = ["--experimental-strip-types", "--no-warnings"];
 const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
 const has = (cmd) => spawnSync("sh", ["-c", `command -v ${cmd}`]).status === 0;
@@ -19,8 +21,8 @@ function sandbox() {
   chmodSync(dir, 0o755);
   return { dir, ledger: join(dir, "ledger"), log: join(dir, "providers.jsonl") };
 }
-function run(sb, action, id, prefix = []) {
-  const argv = [...prefix, process.execPath, ...NODE_ARGS, CHILD, action, id];
+function run(sb, action, id, prefix = [], child = CHILD) {
+  const argv = [...prefix, process.execPath, ...NODE_ARGS, child, action, id];
   const r = spawnSync(argv[0], argv.slice(1), {
     env: { ...process.env, TDX_LEDGER_DIR: sb.ledger, PROVIDER_LOG: sb.log, META_CAPI_STAGING_ACCESS_TOKEN: "t" },
     encoding: "utf8",
@@ -36,11 +38,21 @@ const umount = (target) => spawnSync("umount", [target]);
 const sends = (sb) => (existsSync(sb.log) ? readFileSync(sb.log, "utf8").trim().split("\n").filter(Boolean).length : 0);
 const files = (d) => (existsSync(d) ? readdirSync(d) : []);
 
+// The checkout may not be readable by an unprivileged user (CI runners keep it under a 0750 home), so the
+// unprivileged child runs from a world-readable copy of the fixture and the outbox module.
+function readableCopy(dir) {
+  const code = join(dir, "code");
+  cpSync(join(REPO, "lib", "site", "lead-outbox.ts"), join(code, "lib", "site", "lead-outbox.ts"));
+  cpSync(CHILD, join(code, "scripts", "tests", "fixtures", "outbox-child.mjs"));
+  spawnSync("chmod", ["-R", "a+rX", code]);
+  return join(code, "scripts", "tests", "fixtures", "outbox-child.mjs");
+}
+
 test("permission denied for the server user: OutboxUnavailable EACCES, nothing published, recovers once fixed", { skip: !isRoot || !has("setpriv") }, () => {
   const sb = sandbox();
   mkdirSync(sb.ledger, { mode: 0o700 }); // owned by root; the unprivileged process cannot enter it
   const nobody = ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"];
-  assert.deepEqual(run(sb, "stage", "tdx-qa-fs-eacces", nobody), { error: "OutboxUnavailable", code: "EACCES" });
+  assert.deepEqual(run(sb, "stage", "tdx-qa-fs-eacces", nobody, readableCopy(sb.dir)), { error: "OutboxUnavailable", code: "EACCES" });
   assert.deepEqual(files(sb.ledger), []);
   assert.equal(run(sb, "enqueue", "tdx-qa-fs-eacces"), true);
   assert.equal(run(sb, "drain", "x").sent, 2);
