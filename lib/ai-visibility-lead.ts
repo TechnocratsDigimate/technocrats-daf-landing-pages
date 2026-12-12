@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 type Options = {
   webhookUrl?: string;
+  /** Builds the signed receiver body (lib/site/receiver-auth.ts); defaults to the unsigned legacy body. */
+  signBody?: (payload: Record<string, unknown>) => string;
   notificationEmail?: string;
   sheetUrl?: string;
   fetcher?: typeof fetch;
@@ -141,7 +143,7 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
   try {
     const response = await (options.fetcher || fetch)(options.webhookUrl, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload), cache: "no-store", signal: controller.signal
+      body: options.signBody ? options.signBody(payload) : JSON.stringify(payload), cache: "no-store", signal: controller.signal
     });
     // HTTP 200 alone is not evidence of successful handling (e.g. login/error HTML).
     const acknowledgement = record(await response.json().catch(() => null));

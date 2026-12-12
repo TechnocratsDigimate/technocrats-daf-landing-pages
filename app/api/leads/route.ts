@@ -1,6 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
+import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
+import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
+import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
+import {
+  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
+} from "@/lib/site/lead-outbox";
+import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
+import { receiverBody } from "@/lib/site/receiver-auth";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -9,9 +17,26 @@ function sha256(value: string): string {
 // ─── GET: health / method-check ───────────────────────────────────────────────
 // Browsers and uptime monitors hit this URL via GET.
 // Return 405 so Hostinger's reverse proxy gets a valid HTTP response (not 503).
-export async function GET() {
+// It also drives outbox recovery: an hourly GET (hPanel cron) resumes pending provider deliveries.
+export async function GET(request: NextRequest) {
+  // Diagnostics only: environment, the Host header as received, outbox health. No destinations or secrets.
+  const resolved = resolveDeployment(request.headers);
+  if (!resolved.ok) {
+    return NextResponse.json({ ok: false, deployEnv: null, refused: resolved.reason, host: diagnosticHost(request.headers) }, { status: 503 });
+  }
+  const health = outboxHealth(resolved.env);
+  const st = outboxStatus(resolved.env);
+  if (health.ok) void drainOutbox(resolved.env);
   return NextResponse.json(
-    { ok: false, message: "Use POST to submit leads." },
+    {
+      ok: false,
+      message: "Use POST to submit leads.",
+      deployEnv: resolved.env,
+      host: diagnosticHost(request.headers),
+      outbox: health.ok ? "ok" : `unavailable:${health.code}`,
+      needsReconciliation: st.dead + st.unconfirmed.length + st.unexpanded + st.corrupt > 0,
+      stagingCollisions: destinations(resolved.env).collisions,
+    },
     { status: 405 }
   );
 }
@@ -24,6 +49,7 @@ type LeadRequest = {
   consentStatus?: string;
   answers?: Record<string, string | string[]>;
   utm?: Record<string, string>;
+  eventId?: string;
 };
 
 function isValidLeadRequest(body: LeadRequest) {
@@ -49,7 +75,7 @@ function flattenAnswer(value: string | string[] | undefined): string {
   return value || "";
 }
 
-function buildLeadPayload(body: LeadRequest) {
+function buildLeadPayload(body: LeadRequest, dest: Destinations) {
   const answers = body.answers || {};
   const utm = body.utm || {};
 
@@ -97,12 +123,12 @@ function buildLeadPayload(body: LeadRequest) {
     consentStatus: body.consentStatus || "contact_consent_accepted",
     consent: body.consentStatus || "contact_consent_accepted",
     page: body.page || "",
-    notificationEmail: process.env.NOTIFICATION_EMAIL || null,
-    leadGoogleSheetUrl: process.env.LEAD_GOOGLE_SHEET_URL || null
+    notificationEmail: dest.notificationEmail || null,
+    leadGoogleSheetUrl: dest.sheetUrl || null
   };
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   let body: LeadRequest;
 
   try {
@@ -112,14 +138,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: "Invalid request payload." }, { status: 400 });
   }
 
+  // Destinations for this deployment: production keeps its existing ones; any other host (PR preview,
+  // staging) reaches only *_STAGING destinations and never falls back to production.
+  // Fail closed: a conflicting or spoofed deployment signal reaches no destination at all.
+  const resolved = resolveDeployment(request.headers);
+  if (!resolved.ok) {
+    console.error("[/api/leads] deployment could not be resolved safely; request refused.", {
+      reason: resolved.reason,
+      host: diagnosticHost(request.headers),
+    });
+    return NextResponse.json(
+      { ok: false, message: "We could not take your request right now. Please contact us on WhatsApp." },
+      { status: 503 }
+    );
+  }
+  const dest = destinations(resolved.env);
+
   // Isolated snapshot flow: validated contact consent and acknowledged routing.
   // Existing funnels continue through their unchanged handler below.
   if (body?.niche === "ai_visibility" || body?.formType === "ai_visibility_snapshot" ||
       body?.page === "ai-visibility-pilot") {
     return submitAiVisibilityLead(body, request, {
-      webhookUrl: process.env.LEAD_WEBHOOK_URL,
-      notificationEmail: process.env.NOTIFICATION_EMAIL,
-      sheetUrl: process.env.LEAD_GOOGLE_SHEET_URL
+      webhookUrl: dest.webhookUrl,
+      signBody: (p: Record<string, unknown>) => receiverBody(p, { env: dest.env, secret: dest.receiverSecret }),
+      notificationEmail: dest.notificationEmail,
+      sheetUrl: dest.sheetUrl
     });
   }
 
@@ -132,125 +175,226 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: "Missing required lead fields." }, { status: 400 });
   }
 
-  const payload = buildLeadPayload(body);
+  const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
+  const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
+  const analyticsConsent = isTdxEnquiry && request.cookies.get("td_tracking_consent")?.value === "accepted";
+  if (isTdxEnquiry) {
+    const fields = body.answers || {};
+    const getText = (key: string) => typeof fields[key] === "string" ? fields[key] : "";
+    const country = getText("location");
+    const errors = validateStepOne({
+      name: getText("name"),
+      email: getText("email"),
+      company: getText("businessName"),
+      service: getText("businessType"),
+      country,
+      consent: body.consentStatus === "contact_consent_accepted",
+    });
+    if (Object.keys(errors).length || validatePhone(getText("whatsapp"), country)) {
+      return NextResponse.json({ ok: false, message: "Check your contact details and consent, then try again." }, { status: 400 });
+    }
+  }
+  // QA classification is decided here on the server, independent of consent (see lib/site/qa-class.ts).
+  const qaClass = qaClassFor(dest.env, request.headers.get(QA_KEY_HEADER) ?? request.cookies.get(QA_KEY_COOKIE)?.value);
+  const leadPayload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body, dest);
+  const payload = qaClass ? { ...leadPayload, qaClass } : leadPayload;
 
-  // HubSpot Forms API — fire and forget, never blocks lead submission
-  const HS_PORTAL_ID = "246581458";
-  const HS_FORM_GUID = "92e3fb71-11c2-400b-bef9-0f5b26e4637c";
-  const nameParts = (payload.name || "").trim().split(/\s+/);
-  const hsFields: { name: string; value: string }[] = [
-    { name: "firstname", value: nameParts[0] || "" },
-    { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
-    { name: "phone", value: payload.phone || "" },
-  ];
-  if (payload.email) hsFields.push({ name: "email", value: payload.email });
-  if (payload.city) hsFields.push({ name: "city", value: payload.city });
+  // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
+  // Meta CAPI so test submissions reach only the configured (mock) webhook. A verified production QA
+  // submission is isolated the same way: it never reaches production HubSpot or Meta.
+  const qaIsolated = process.env.LEADS_QA_ISOLATION === "true" || qaClass === "verified";
 
-  fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${HS_PORTAL_ID}/${HS_FORM_GUID}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fields: hsFields }),
-    cache: "no-store",
-  }).catch((err) => console.error("[/api/leads] HubSpot form submission failed.", err));
-
-  // Meta Conversions API — server-side Lead event (fire and forget)
-  const CAPI_TOKEN = process.env.META_CAPI_ACCESS_TOKEN;
-  const PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
-  if (CAPI_TOKEN) {
-    const userData: Record<string, string> = {};
-    if (payload.email) userData.em = sha256(payload.email);
-    if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
-
-    const capiPayload = {
-      data: [
-        {
-          event_name: "Lead",
-          event_time: Math.floor(Date.now() / 1000),
-          action_source: "website",
-          event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
-          user_data: userData,
-          custom_data: {
-            niche: payload.niche,
-            funnel_type: payload.funnelType,
-          },
+  function integrationJobs(): NewJob[] {
+    if (qaIsolated) return [];
+    const jobs: NewJob[] = [];
+    // HubSpot Forms API: destination from the deployment's environment (see lib/site/deploy-env.ts).
+    if (dest.hubspot) {
+      const nameParts = (payload.name || "").trim().split(/\s+/);
+      const hsFields: { name: string; value: string }[] = [
+        { name: "firstname", value: nameParts[0] || "" },
+        { name: "lastname", value: nameParts.slice(1).join(" ") || "" },
+        { name: "phone", value: payload.phone || "" },
+      ];
+      if (payload.email) hsFields.push({ name: "email", value: payload.email });
+      if (payload.city) hsFields.push({ name: "city", value: payload.city });
+      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields: hsFields } });
+    }
+    // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
+    if (dest.capi && (!isTdxEnquiry || analyticsConsent)) {
+      const userData: Record<string, string> = {};
+      if (payload.email) userData.em = sha256(payload.email);
+      if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
+      jobs.push({
+        provider: "capi",
+        env: dest.env,
+        target: { pixelId: dest.capi.pixelId, ...(dest.capi.testEventCode ? { testEventCode: dest.capi.testEventCode } : {}) },
+        body: {
+          data: [
+            {
+              event_name: "Lead",
+              // Same id as the browser Pixel Lead event, so Meta counts one conversion, not two.
+              ...(leadEventId ? { event_id: leadEventId } : {}),
+              event_time: Math.floor(Date.now() / 1000),
+              action_source: "website",
+              event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
+              user_data: userData,
+              custom_data: { niche: payload.niche, funnel_type: payload.funnelType },
+            },
+          ],
         },
-      ],
-    };
-
-    fetch(`https://graph.facebook.com/v19.0/${PIXEL_ID}/events?access_token=${CAPI_TOKEN}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(capiPayload),
-      cache: "no-store",
-    }).catch((err) => console.error("[/api/leads] Meta CAPI event failed.", err));
-  }
-
-  if (!process.env.LEAD_WEBHOOK_URL) {
-    console.error(
-      "[/api/leads] LEAD_WEBHOOK_URL is not set. " +
-      "Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
-    );
-    return NextResponse.json(
-      { ok: false, error: "LEAD_WEBHOOK_URL missing", message: "Lead webhook is not configured. Contact the site admin." },
-      { status: 500 }
-    );
-  }
-
-  try {
-    // 10-second timeout — prevents the serverless function from hanging
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
-    let webhookResponse: Response;
-    try {
-      webhookResponse = await fetch(process.env.LEAD_WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        cache: "no-store",
-        signal: controller.signal,
       });
-    } finally {
-      clearTimeout(timeoutId);
+    }
+    return jobs;
+  }
+
+  // Direct, unretried send: the existing behaviour for the legacy audit funnels (no event id), and the
+  // fallback if the outbox directory cannot be written.
+  function sendDirect(jobs: NewJob[]) {
+    for (const job of jobs) {
+      const url = job.provider === "hubspot"
+        ? `https://api.hsforms.com/submissions/v3/integration/submit/${job.target.portalId}/${job.target.formGuid}`
+        : `https://graph.facebook.com/v19.0/${job.target.pixelId}/events?access_token=${dest.capi?.token ?? ""}`;
+      const body = job.provider === "capi" && job.target.testEventCode ? { ...job.body, test_event_code: job.target.testEventCode } : job.body;
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
+        .catch((err) => console.error(`[/api/leads] ${job.provider} delivery failed.`, err));
+    }
+  }
+
+  // TDX enquiries with an event id: every provider job is staged durably BEFORE the receiver is called, and
+  // the outcome is written into the stored row (integrationStatus), so a degraded outbox is never silent:
+  //   "queued"                      jobs staged; confirmed and sent after the receiver acknowledges
+  //   "none"                        no provider applies (no consent for CAPI, QA isolation, ...)
+  //   "outbox_unavailable:<code>"   storage failed: one direct, unretried attempt is made after the
+  //                                 acknowledgement; the row is the reconciliation record (verify in
+  //                                 HubSpot / Meta before re-sending)
+  const tdxJobs = isTdxEnquiry && leadEventId ? integrationJobs() : [];
+  let integrationStatus = tdxJobs.length ? "queued" : "none";
+  if (tdxJobs.length) {
+    try {
+      const staged = stageIntegrations(dest.env, leadEventId, tdxJobs);
+      if (staged === "refused") throw new OutboxUnavailable("REFUSED");
+    } catch (err) {
+      const code = err instanceof OutboxUnavailable ? err.code : "EIO";
+      integrationStatus = `outbox_unavailable:${code}`;
+      console.error("[/api/leads] RECONCILE: outbox unavailable; provider delivery recorded in the lead row.", { eventId: leadEventId, code });
+    }
+  }
+
+  function dispatchIntegrations(duplicate: boolean) {
+    if (!leadEventId) { sendDirect(integrationJobs()); return; }
+    if (!tdxJobs.length) return;
+    if (integrationStatus !== "queued") {
+      // Degraded: only the request that created the row attempts delivery, so retries add nothing.
+      if (!duplicate) sendDirect(tdxJobs);
+      return;
+    }
+    try {
+      if (confirmIntegrations(dest.env, leadEventId)) void drainOutbox(dest.env);
+    } catch (err) {
+      // The staged jobs stay in held/; operators see them as "unconfirmed" and confirm once the row is verified.
+      console.error("[/api/leads] RECONCILE: staged lead could not be confirmed.", { eventId: leadEventId, error: (err as Error).message });
+    }
+  }
+
+  if (!isTdxEnquiry) sendDirect(integrationJobs());
+
+  // TDX enquiries carry a client eventId: forward it as the receiver's requestId (UUID form), so the
+  // receiver can de-duplicate durably, and route delivery through the idempotency ledger.
+  const requestId = leadEventId.replace(/^tdx-/, "");
+  const webhookPayload = isTdxEnquiry && leadEventId ? { ...payload, requestId, integrationStatus } : payload;
+  const result = (b: Record<string, unknown>, init?: { status: number }): LedgerResult => ({ status: init?.status ?? 200, body: b });
+
+  async function deliver(): Promise<LedgerResult> {
+    if (!dest.webhookUrl) {
+      console.error(
+        dest.env === "production"
+          ? "[/api/leads] LEAD_WEBHOOK_URL is not set. Add it to your environment variables (Hostinger → Node.js → Environment Variables)."
+          : "[/api/leads] Staging deployment: LEAD_WEBHOOK_URL_STAGING is not set, so no lead is stored (production is never used from staging)."
+      );
+      return result(
+        { ok: false, error: "LEAD_WEBHOOK_URL missing", message: "Lead webhook is not configured. Contact the site admin." },
+        { status: 500 }
+      );
     }
 
-    if (!webhookResponse.ok) {
-      const webhookError = await webhookResponse.text().catch(() => "");
-      console.error("[/api/leads] Webhook rejected the submission.", {
-        status: webhookResponse.status,
-        statusText: webhookResponse.statusText,
-        response: webhookError,
-        niche: body.niche,
-        page: body.page,
-      });
-      return NextResponse.json(
-        { ok: false, message: `Lead webhook returned ${webhookResponse.status}. Please try again or contact us on WhatsApp.` },
+    try {
+      // 10-second timeout — prevents the serverless function from hanging
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+
+      let webhookResponse: Response;
+      try {
+        webhookResponse = await fetch(dest.webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: receiverBody(webhookPayload, { env: dest.env, secret: dest.receiverSecret }),
+          cache: "no-store",
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!webhookResponse.ok) {
+        const webhookError = await webhookResponse.text().catch(() => "");
+        console.error("[/api/leads] Webhook rejected the submission.", {
+          status: webhookResponse.status,
+          statusText: webhookResponse.statusText,
+          response: webhookError,
+          niche: body.niche,
+          page: body.page,
+        });
+        return result(
+          { ok: false, message: `Lead webhook returned ${webhookResponse.status}. Please try again or contact us on WhatsApp.` },
+          { status: 502 }
+        );
+      }
+
+      const acknowledgement = await webhookResponse.json().catch(() => null) as {
+        ok?: boolean;
+        success?: boolean;
+        duplicate?: boolean;
+      } | null;
+      const duplicate = acknowledgement?.duplicate === true;
+      // An explicit refusal (for example an unauthenticated or unconfigured receiver) is never reported to the
+      // visitor as success, for any funnel: the lead was not stored, so they must be able to retry.
+      if (acknowledgement?.ok === false || acknowledgement?.success === false) {
+        console.error("[/api/leads] Receiver refused the submission.", { niche: body.niche, page: body.page });
+        return result(
+          { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+          { status: 502 }
+        );
+      }
+      if (isTdxEnquiry) {
+        if (acknowledgement?.ok !== true && acknowledgement?.success !== true) {
+          return result(
+            { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+            { status: 502 }
+          );
+        }
+        // With an eventId the durable claim decides: a receiver "duplicate" whose integrations were never
+        // enqueued (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
+        if (leadEventId || !duplicate) dispatchIntegrations(duplicate);
+      }
+
+      return result({ ok: true, duplicate });
+    } catch (error) {
+      const isTimeout = error instanceof Error && error.name === "AbortError";
+      if (isTimeout) {
+        console.error("[/api/leads] Webhook timed out after 10s.", { niche: body.niche, page: body.page });
+        return result(
+          { ok: false, message: "The server took too long to respond. Please try again." },
+          { status: 504 }
+        );
+      }
+      console.error("[/api/leads] Unexpected error reaching webhook.", error);
+      return result(
+        { ok: false, message: "Could not reach the lead server. Please try again or contact us on WhatsApp." },
         { status: 502 }
       );
     }
-
-    let duplicate = false;
-    try {
-      const webhookBody = (await webhookResponse.json()) as { ok?: boolean; duplicate?: boolean };
-      duplicate = webhookBody.duplicate === true;
-    } catch {
-      // Apps Script may not always return parseable JSON — treat as non-duplicate
-    }
-
-    return NextResponse.json({ ok: true, duplicate });
-  } catch (error) {
-    const isTimeout = error instanceof Error && error.name === "AbortError";
-    if (isTimeout) {
-      console.error("[/api/leads] Webhook timed out after 10s.", { niche: body.niche, page: body.page });
-      return NextResponse.json(
-        { ok: false, message: "The server took too long to respond. Please try again." },
-        { status: 504 }
-      );
-    }
-    console.error("[/api/leads] Unexpected error reaching webhook.", error);
-    return NextResponse.json(
-      { ok: false, message: "Could not reach the lead server. Please try again or contact us on WhatsApp." },
-      { status: 502 }
-    );
   }
+
+  const delivered = isTdxEnquiry && leadEventId ? await deliverOnce(leadEventId, deliver) : await deliver();
+  return NextResponse.json(delivered.body, { status: delivered.status });
 }

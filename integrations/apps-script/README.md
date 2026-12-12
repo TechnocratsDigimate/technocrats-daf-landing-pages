@@ -52,3 +52,124 @@ Deploy (founder, in the Apps Script editor of the bound script):
 5. Restore the original editor draft as before.
 
 Until Version 3 is deployed, the page and API work unchanged: Version 2 ignores the new fields except inside the A–U answers JSON (column N), and never returns `waitlist`.
+
+## Version 4 (prepared, not deployed): durable request de-duplication and TDX enquiry alerts
+
+`receiver-v4.gs` is Version 3 plus:
+
+- **Column AG "Request ID".** The website sends a `requestId` with every TDX 2.0 enquiry (the same id across
+  client retries). Under the script lock the receiver checks the script cache, then the last 5,000 rows of AG;
+  a known id is acknowledged as `{success:true, duplicate:true}` with no new row and no second notification.
+  Requests without an id (existing funnels) behave exactly as Version 3.
+- **TDX enquiry notifications** for `tdx_business|agency|ai|strategic_enquiry` with contact consent, to the same
+  fixed inbox, sharing the 50/day cap. QA submissions are subject-prefixed `[QA]`, marked DO NOT CONTACT and
+  stored with Y (intake) = `qa`. The enquirer is never emailed.
+- **QA classification (v4).** Never from UTM parameters, the email address or marketing consent: anyone can set those,
+  and a genuine enquiry must never be suppressed by them. Every request to a `RECEIVER_ENV=staging` receiver is QA.
+  In production a request is QA only when the website's server sends `qaClass: "verified"`, which it does only after
+  verifying the operator's QA key (`lib/site/qa-class.ts`, `TDX_QA_KEY_SHA256`). This also replaces the Version 3
+  rule above for snapshots: in v4 a production snapshot with `utm_source=qa` is a normal request and uses capacity.
+  The website then sends nothing to HubSpot or Meta for that request.
+
+Deploy (founder): add the header `Request ID` in AG1 (plus the Version 3 headers Y1–AF1 if V3 was never deployed),
+then follow the Version 3 steps 2–5 with `receiver-v4.gs`. The QA step should submit one `/contact` enquiry as a
+verified production QA request (the operator QA key, see the release checklist; decline optional cookies), confirm one
+row with AG filled and Y = `qa` and one `[QA]` email, resubmit the same request (browser back,
+send again) and confirm no second row, then delete the QA row.
+
+Until Version 4 is deployed the website still de-duplicates retries within the running server process
+(`lib/site/lead-ledger.ts`), but a retry after a server restart could store a second row.
+
+### Version 4 notification outbox (added before release closure)
+
+Every new row is written with **AH "Notification status" = `pending`** and **AI "Form type"**. After the row is
+stored the operator email is attempted and AH becomes `sent`, `not_applicable`, `quota_limited`, `busy` or
+`failed xN`. A notification problem never fails the request: the lead stays stored and acknowledged.
+
+`reconcileNotifications()` retries rows whose AH is `pending` (older than 2 minutes), `busy`, `quota_limited` or
+`failed xN`. After 5 failures AH becomes `dead x5`: follow those rows up by hand (filter column AH). Run
+`installNotificationReconciler` once from the editor to create the 15-minute trigger.
+
+**Duplicate-notification window (residual, accepted).** The email is sent first and its request id is recorded in
+the notified-id property (last 1,000, across days) afterwards. If that record fails but the execution survives,
+`recordAfterSend_` still marks AH `sent` and no retry sends again (test: "an email sent but not recorded … never resent").
+If the execution is killed between `MailApp.sendEmail` and the record (Apps Script timeout or platform
+termination), AH stays `pending`, the id is not recorded and the next reconciler run sends **exactly one more
+email** for that lead (test: "residual window — execution killed between send and any record"). Gmail cannot send and record atomically, so this window
+cannot be closed; operators may occasionally receive two alerts for one enquiry. A lead is never lost or sent to a
+prospect by this path: notifications go only to the operator inbox.
+
+**AJ "Integration status"** (Version 4) is what the website reports for its HubSpot/Meta delivery: `queued`
+(stored in the website outbox), `none` (no TDX integrations for that form) or `outbox_unavailable:<code>` (the
+website could not persist the provider jobs, for example `EROFS`, `EACCES` or `ENOSPC`). Rows with
+`outbox_unavailable:*` received one unretried delivery attempt only: check HubSpot and Meta Events Manager for
+the request id and re-enter anything missing (see PRODUCTION-CONTROLS, "Outbox recovery").
+
+### Version 4 target selection (explicit, fail-closed)
+
+Script properties (Project Settings → Script properties; never taken from a request):
+
+| Property | Rule |
+| --- | --- |
+| `RECEIVER_ENV` | **Required.** Exactly `production` or `staging`. Missing or any other value (`Staging`, `prod`, a trailing space) refuses every request with `{"success":false,"error":"receiver_not_configured"}`: no row, no email. The reconciler refuses too. There is no default |
+| Tab | Fixed in code, not configurable: `production` → `Sheet1`, `staging` → `QA_TEST`. A missing tab refuses; there is no fallback to another tab |
+| `TARGET_SPREADSHEET_ID` | The spreadsheet to open by id. Required for a standalone script project; optional for a script bound to the sheet. A wrong id refuses |
+| `NOTIFY_TO` | Operator inbox. **Required in staging** (staging never falls back to the production inbox). In staging every subject is prefixed `[STAGING]` |
+
+Before any write the receiver checks that the target tab is at least 36 columns wide and that AG1–AJ1 read
+"Request ID…", "Notification status", "Form type" and "Integration status". A tab without those headers (for
+example a Version 2/3 `Sheet1` with 32 columns) refuses, so Version 4 cannot run against a sheet that was not
+prepared for it. Run `checkReceiverConfig` from the editor to see the resolved environment, tab, row count and
+masked recipient, or the refusal reason.
+
+**Staging inside the live CRM:** use a separate **standalone** Apps Script project (script.google.com → New
+project) with `RECEIVER_ENV=staging`, `NOTIFY_TO` and `TARGET_SPREADSHEET_ID` set to the CRM. It writes only the
+`QA_TEST` tab. Never put staging properties or a staging deployment in the CRM's bound project: its Script
+Properties are shared by all its deployments and its triggers run the editor's latest code.
+
+Headers to add before deploying Version 4: `Request ID` (AG1), `Notification status` (AH1), `Form type` (AI1),
+`Integration status` (AJ1), plus the Version 3 headers Y1–AF1 if Version 3 was never deployed.
+
+Website side: production is decided by the request's Host header alone (technocratsdigimate.com or
+www.technocratsdigimate.com). Every other host posts only to `LEAD_WEBHOOK_URL_STAGING` and never uses the
+production receiver; `TDX_DEPLOY_ENV`, when set, must agree with the host or the request is refused. See
+`lib/site/deploy-env.ts`.
+
+### Version 4 request authentication (HMAC-SHA256)
+
+Every website request to receiver v4 is signed with a per-environment key. Apps Script web apps cannot read
+request headers, so the proof is in the JSON body (`lib/site/receiver-auth.ts`):
+
+```
+{ ...payload (legacy copy, ignored by v4), "tdxAuth": { "v": 1, "ts": <unix s>, "nonce": "<uuid>",
+  "payload": "<exact JSON string>", "sig": hex HMAC-SHA256(key, "tdx-receiver-v1\n" + env + "\n" + ts + "\n" + nonce + "\n" + payload) } }
+```
+
+The receiver checks, before it opens the lock or writes anything:
+1. **Authenticity.** `sig` matches, using the receiver's own key and its own `RECEIVER_ENV`. A staging signature is never valid in production.
+2. **Integrity.** Only the signed `payload` string is processed; changing any byte fails the signature.
+3. **Freshness.** `ts` is within ±300 s.
+4. **Replay.** The `nonce` was not seen before; nonces are kept 15 minutes. This check runs under the script lock.
+
+A legitimate retry is re-signed with a new `ts` and `nonce`, and is then de-duplicated by its request id (AG) as before.
+Any failure answers `{success:false, error:"unauthorized"}`. The reason code is logged without request content:
+`missing`, `malformed`, `expired`, `bad_signature`, `bad_payload` or `replay`.
+
+| Where | Name | Value |
+|---|---|---|
+| Staging Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | staging key (≥32 chars; `openssl rand -hex 32`) |
+| Staging Apps Script → Script properties | `RECEIVER_AUTH_MODE` | unset or `enforce` |
+| Hostinger (website) | `LEAD_WEBHOOK_SECRET_STAGING` | the same staging key |
+| Production CRM Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | a **different** production key |
+| Production CRM Apps Script → Script properties | `RECEIVER_AUTH_MODE` | `compat` during cutover, then `enforce` |
+| Hostinger (website) | `LEAD_WEBHOOK_SECRET` | the same production key |
+
+`RECEIVER_AUTH_MODE` values:
+- `enforce` (the default when unset): only signed requests are accepted.
+- `compat`: signed requests must still verify. Unsigned legacy callers are accepted so production keeps storing leads during cutover, but an unsigned request is never QA: its `qaClass` is discarded. Each one is logged as `Unsigned legacy request accepted (compat mode): <kind>`, which lists the callers still to migrate.
+- Any other value, or a missing or short key, refuses every request (`receiver_not_configured`).
+
+The website signs only when its key is set (32–512 characters). A staging key equal to the production key is refused.
+Keys never go in the repository, browser code, logs or chat. `checkReceiverConfig()` reports `authMode` and
+`signingSecretSet: true`, never the key. Tests: `scripts/tests/lead-notifications.test.mjs` ("auth: …") and
+`scripts/test-tdx-site.mjs` ("receiver body …", "signing secrets are per environment").

@@ -37,13 +37,14 @@ const orgSchema = {
   "@type": "Organization",
   "@id": "https://technocratsdigimate.com/#organization",
   name: "Technocrats Digimate",
-  legalName: "Technocrats Digimate Pvt Ltd",
+  legalName: "Technocrats Digimate Private Limited",
   url: "https://technocratsdigimate.com",
   logo: "https://technocratsdigimate.com/assets/brand/logo-white.svg",
-  description: "India-based performance marketing agency specialising in Meta Ads, Google Ads, lead generation and conversion tracking, and operator of TDX AI Visibility: evidence-led AI search visibility assessments for US businesses and agencies.",
+  description: "Global performance marketing and AI automation agency specialising in Meta Ads, Google Ads, lead generation and conversion tracking, and operator of TDX AI Visibility: evidence-led AI search visibility assessments for US businesses and agencies.",
   telephone: "+919467744000",
   email: "info@technocratsdigimate.com",
-  areaServed: ["IN", "US"],
+  // Markets served remotely. No offices outside the registered office are claimed.
+  areaServed: ["IN", "US", "CA", "GB", "AU", "AE", "SA", "Europe", "Middle East"],
   knowsAbout: [
     "Performance marketing",
     "Meta Ads",
@@ -54,13 +55,23 @@ const orgSchema = {
     "Answer engine optimization",
     "Generative engine optimization",
   ],
-  contactPoint: {
-    "@type": "ContactPoint",
-    telephone: "+919467744000",
-    contactType: "customer support",
-    areaServed: "IN",
-    availableLanguage: ["English", "Hindi"],
-  },
+  identifier: { "@type": "PropertyValue", propertyID: "CIN", value: "U73100HR2024PTC120278" },
+  contactPoint: [
+    {
+      "@type": "ContactPoint",
+      telephone: "+919467744000",
+      contactType: "customer support",
+      areaServed: ["IN", "US", "CA", "GB", "AU", "AE", "SA", "Europe", "Middle East"],
+      availableLanguage: ["English", "Hindi"],
+    },
+    {
+      "@type": "ContactPoint",
+      telephone: "+18633029228",
+      contactType: "sales",
+      areaServed: ["US", "CA"],
+      availableLanguage: ["English"],
+    },
+  ],
   sameAs: [
     "https://www.instagram.com/technocratsdigimate",
     "https://www.linkedin.com/company/technocratsdigimate",

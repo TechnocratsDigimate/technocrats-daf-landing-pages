@@ -7,10 +7,15 @@ import {
   onTrackingConsentChange,
   trackPageView
 } from "@/lib/tracking";
+import { trackingModeFor, type TrackingMode } from "@/lib/site/tracking-mode";
 
 const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T55Z3JH6";
 const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
 const HUBSPOT_PORTAL_ID = "246581458";
+
+// Test traffic must never reach production reporting: see lib/site/tracking-mode.ts.
+const GTM_STAGING_AUTH = process.env.NEXT_PUBLIC_GTM_STAGING_AUTH ?? "";
+const GTM_STAGING_PREVIEW = process.env.NEXT_PUBLIC_GTM_STAGING_PREVIEW ?? "";
 
 type TrackingWindow = Window & {
   dataLayer?: Record<string, unknown>[];
@@ -41,13 +46,16 @@ function pushConsentCommand(command: "default" | "update", state: "denied" | "gr
   enqueue("consent", command, { analytics_storage: state, ad_storage: state, ad_user_data: state, ad_personalization: state });
 }
 
-function loadGtm() {
-  if (document.getElementById("gtm-script")) return;
+function loadGtm(mode: TrackingMode) {
+  if (mode === "off" || document.getElementById("gtm-script")) return;
   (window as TrackingWindow).dataLayer?.push({ "gtm.start": Date.now(), event: "gtm.js" });
   const script = document.createElement("script");
   script.id = "gtm-script";
   script.async = true;
-  script.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}`;
+  const env = mode === "staging"
+    ? `&gtm_auth=${encodeURIComponent(GTM_STAGING_AUTH)}&gtm_preview=${encodeURIComponent(GTM_STAGING_PREVIEW)}&gtm_cookies_win=x`
+    : "";
+  script.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_ID)}${env}`;
   document.head.appendChild(script);
 }
 
@@ -95,8 +103,10 @@ export function ConsentAwareTracking() {
         ad_personalization: "granted"
       }
     });
-    loadGtm();
-    loadHubSpot();
+    const mode = trackingModeFor(window.location.hostname, GTM_STAGING_AUTH, GTM_STAGING_PREVIEW);
+    document.documentElement.dataset.trackingMode = mode;
+    loadGtm(mode);
+    if (mode === "production") loadHubSpot();
     const timer = window.setTimeout(() => trackPageView(), 600);
     return () => window.clearTimeout(timer);
   }, [consentGiven]);
