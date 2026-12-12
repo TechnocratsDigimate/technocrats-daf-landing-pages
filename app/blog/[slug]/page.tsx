@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 import { getAllPosts, getPostBySlug } from "@/lib/blog/posts";
 import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
 import { AuditCta } from "@/components/ai-visibility/AuditCta";
@@ -271,10 +269,9 @@ export default async function BlogPostPage({ params }: Props) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbSchema) }}
       />
-      <BrandHeader aiVisibility={isVisibility} />
       {isVisibility && <AiVisibilityPixel contentId={`blog-${post.slug}`} name={post.title} />}
 
-      <article className={`mx-auto ${isVisibility ? "max-w-4xl pt-12 md:pt-16" : "max-w-7xl pt-32 md:pt-40"} px-5 pb-20`}>
+      <article className={`mx-auto ${isVisibility ? "max-w-4xl pt-32 md:pt-40" : "max-w-7xl pt-32 md:pt-40"} px-5 pb-20`}>
         {/* Breadcrumb */}
         <nav className="mb-8 flex items-center gap-2 text-sm text-slate-500">
           <Link href="/blog" className="hover:text-gold">Blog</Link>
@@ -331,7 +328,7 @@ export default async function BlogPostPage({ params }: Props) {
         </div>
 
         {post.generationMethod && (
-          <aside className="mt-10 rounded-xl border border-line bg-mist p-5 text-sm leading-6 text-slate">
+          <aside className="mt-10 rounded-xl border border-white/15 bg-white/[0.04] p-5 text-sm leading-6 text-slate-300">
             <strong className="text-white">AI-assisted content disclosure:</strong>{" "}
             {isVisibility && post.reviewer && post.reviewedOn
               ? `Created with AI assistance. Editorially approved by ${post.reviewer} on ${new Date(`${post.reviewedOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. Claims remain bounded by the linked sources and disclosed measurement limits.`
@@ -391,7 +388,6 @@ export default async function BlogPostPage({ params }: Props) {
         )}
       </article>
 
-      <Footer />
     </div>
   );
 }

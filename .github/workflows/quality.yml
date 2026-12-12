@@ -25,3 +25,17 @@ jobs:
       - run: npm run quality
       - run: node scripts/security-smoke.mjs
       - run: node --test scripts/test-ai-visibility.mjs scripts/test-ai-visibility-client.mjs scripts/test-aiv-pixel.mjs
+
+  tdx-site-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+      - run: node scripts/test-tdx-site.mjs
+      - run: node --test scripts/tests/lead-notifications.test.mjs
+      - run: node --test scripts/tests/lead-outbox-crash.test.mjs
+      # Real permission, read-only and full-disk failures need root (tmpfs mounts, setpriv).
+      - run: sudo "$(command -v node)" --test scripts/tests/lead-outbox-fs.test.mjs

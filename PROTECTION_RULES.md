@@ -89,6 +89,8 @@ or funnel-data.ts, run ALL of the following before committing:
 
   LEAD_WEBHOOK_URL       → SERVER ONLY. Never prefix NEXT_PUBLIC_.
                            Never log it. Never send to browser.
+  LEAD_WEBHOOK_SECRET,   → SERVER ONLY receiver signing keys (one per environment; never equal).
+  LEAD_WEBHOOK_SECRET_STAGING  Never prefix NEXT_PUBLIC_, never log, never commit, never paste in chat.
   .env.local             → Never commit. Already in .gitignore.
   All NEXT_PUBLIC_ vars  → Safe for browser. Still never hardcode.
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { logPurchase } from "@/lib/site/purchase-log";
 
 export async function POST(request: NextRequest) {
   const body = await request.json() as {
@@ -33,30 +34,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, message: "Payment verification failed." }, { status: 400 });
   }
 
-  // Log the purchase to Google Sheets webhook if configured
-  const webhookUrl = process.env.LEAD_WEBHOOK_URL;
-  if (webhookUrl) {
-    try {
-      await fetch(webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "purchase",
-          slug,
-          name,
-          phone,
-          email,
-          amount,
-          razorpay_payment_id,
-          razorpay_order_id,
-          timestamp: new Date().toISOString(),
-        }),
-        signal: AbortSignal.timeout(5000),
-      });
-    } catch {
-      // Non-fatal — payment already verified
-    }
-  }
+  // Purchase log (after verification; never changes the payment response). The log is signed for this
+  // deployment's receiver and delivered through the durable outbox: retried after failures and restarts,
+  // and keyed by the payment id, so a repeated verification or a re-send stores one row only.
+  logPurchase(request, {
+    type: "purchase",
+    slug,
+    name,
+    phone,
+    email,
+    amount,
+    razorpay_payment_id,
+    razorpay_order_id,
+    timestamp: new Date().toISOString(),
+  });
 
   return NextResponse.json({ ok: true, paymentId: razorpay_payment_id });
 }
