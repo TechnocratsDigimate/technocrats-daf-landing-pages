@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "auto-blog.yml"
-RENDERER = ROOT / "app" / "(site)" / "blog" / "[slug]" / "page.tsx"
+RENDERER = ROOT / "app" / "blog" / "[slug]" / "page.tsx"
 
 
 class WorkflowPolicyTests(unittest.TestCase):
