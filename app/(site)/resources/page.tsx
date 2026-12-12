@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { TrackedPdfLink } from "@/components/ui/TrackedPdfLink";
 
@@ -187,7 +185,6 @@ export default function ResourcesPage() {
 
   return (
     <>
-      <BrandHeader />
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
       <section className="relative overflow-hidden bg-ink pt-28 pb-16 md:pb-20">
@@ -604,7 +601,6 @@ export default function ResourcesPage() {
         </div>
       </section>
 
-      <Footer />
     </>
   );
 }

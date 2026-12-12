@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -162,7 +160,6 @@ export default function FreeGrowthAuditPage() {
 
   return (
     <>
-      <BrandHeader />
 
       {/* ── Audit Form ───────────────────────────────────────────────────── */}
       <section id="audit-form" className="bg-ink pt-28 pb-16 md:pb-20">
@@ -480,7 +477,6 @@ export default function FreeGrowthAuditPage() {
         </div>
       </SectionWrapper>
 
-      <Footer />
     </>
   );
 }

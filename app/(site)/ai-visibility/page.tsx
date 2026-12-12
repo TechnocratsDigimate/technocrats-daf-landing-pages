@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 import { getAllPosts } from "@/lib/blog/posts";
 import { getPublishedAiArticles, getSupersededPaths } from "@/lib/ai-visibility-articles";
 import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
@@ -86,10 +84,9 @@ export default function AIVisibilityHub() {
       },
     ],
   };
-  return <div className="min-h-screen bg-white text-ink">
+  return <div className="pt-[68px]"><div className="min-h-screen bg-white text-ink">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-    <BrandHeader aiVisibility />
-    <main id="main" className="mx-auto max-w-[1120px] px-5 pb-20 pt-12 md:px-8 md:pt-16">
+    <div className="mx-auto max-w-[1120px] px-5 pb-20 pt-12 md:px-8 md:pt-16">
       <nav aria-label="Breadcrumb" className="mb-7 text-sm"><Link className="underline" href="/">Home</Link> / AI Visibility</nav>
       <section className="rounded-3xl border border-line bg-mist p-7 md:p-12">
         <p className="text-sm font-bold uppercase tracking-widest text-ink/80">TDX / AI VISIBILITY FOR AGENCIES</p>
@@ -130,7 +127,7 @@ export default function AIVisibilityHub() {
         <Link className="mt-3 inline-flex min-h-11 items-center font-bold underline underline-offset-4" href="/ai-visibility-pilot.html#pricing">Compare current service scope and pricing</Link>
       </section>
       <AuditCta placement="hub" tone="light" className="mt-10" />
-    </main><Footer />
+    </div>
     <AiVisibilityPixel contentId="hub" name="AI Visibility hub" />
-  </div>;
+  </div></div>;
 }

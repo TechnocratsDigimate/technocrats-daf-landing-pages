@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Technocrats Digimate",
@@ -91,8 +89,7 @@ export default function PrivacyPolicyPage() {
 
   return (
     <>
-      <BrandHeader />
-      <main className="bg-ink px-5 pb-14 pt-28 text-white">
+      <div className="bg-ink px-5 pb-14 pt-28 text-white">
         <article className="mx-auto max-w-4xl">
           <p className="text-sm font-semibold uppercase tracking-[0.22em] text-gold">Privacy Policy</p>
           <h1 className="mt-4 text-4xl font-semibold leading-tight md:text-5xl">Technocrats Digimate Pvt Ltd Privacy Policy</h1>
@@ -119,8 +116,7 @@ export default function PrivacyPolicyPage() {
             </a>
           ) : null}
         </article>
-      </main>
-      <Footer />
+      </div>
     </>
   );
 }

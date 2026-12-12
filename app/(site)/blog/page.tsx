@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandHeader } from "@/components/BrandHeader";
-import { Footer } from "@/components/Footer";
 import { getAllPosts } from "@/lib/blog/posts";
 
 export const metadata: Metadata = {
@@ -46,7 +44,6 @@ export default function BlogPage() {
 
   return (
     <div className="min-h-screen bg-ink text-white">
-      <BrandHeader />
 
       {/* Hero */}
       <section className="pt-32 pb-16 md:pt-40 md:pb-20">
@@ -137,7 +134,6 @@ export default function BlogPage() {
         </div>
       </section>
 
-      <Footer />
     </div>
   );
 }
