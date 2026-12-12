@@ -1,8 +1,13 @@
 // receiver-v4: receiver-v3 plus durable request de-duplication, TDX 2.0 enquiry notifications and a
 // notification outbox with reconciliation.
-// PREPARED, NOT DEPLOYED TO PRODUCTION. Staging: install in a new script bound to the isolated QA staging
-// sheet (see README "Version 4 staging"). Production: deploy as a new version of the existing deployment
-// (URL must not change).
+// PREPARED, NOT DEPLOYED TO PRODUCTION.
+// Target selection is explicit and fails closed (see receiverConfig_ / targetSheet_):
+//   RECEIVER_ENV must be "production" or "staging"; anything else refuses every request.
+//   production writes only to tab "Sheet1"; staging writes only to tab "QA_TEST" (fixed below, not configurable).
+//   TARGET_SPREADSHEET_ID selects the spreadsheet for a standalone script; a bound script may omit it.
+//   The tab must exist and its row 1 must carry the v4 headers in AG–AJ, or the request is refused.
+// Staging: a separate standalone Apps Script project writing to QA_TEST of the CRM spreadsheet (README
+// "Version 4 staging in the CRM"). Production: a new version of the existing deployment (URL must not change).
 // AG (column 33) "Request ID" stores the website's requestId. A request whose id is already stored
 // is acknowledged as {success:true, duplicate:true} without a second row or a second notification.
 // Columns A–U keep the v2 21-column contract. V–X are existing CRM columns and are left blank here.
@@ -16,9 +21,9 @@
 // notification is attempted and AH becomes "sent", "not_applicable", "quota_limited" or "failed xN".
 // reconcileNotifications() (15-minute time trigger, installed by installNotificationReconciler) retries
 // rows left "pending", "busy", "quota_limited" or "failed xN"; after MAX_NOTIFY_ATTEMPTS failures the row
-// is marked "dead xN" for manual follow-up. A notified request id is recorded before the status cell is
-// updated, so a retry never sends a second email for the same request.
-const SHEET_NAME = "Sheet1";
+// is marked "dead xN" for manual follow-up. A notified request id is recorded right after the send and before
+// the status cell is updated, so a retry does not send again; the one exception is an execution killed between
+// the send and that record, which gives exactly one extra operator email (README "Duplicate-notification window").
 const SNAPSHOT_WEEKLY_CAPACITY = 10;     // accepted free snapshots per ISO week (Monday 00:00 UTC)
 const SNAPSHOT_DELIVERY_BUSINESS_DAYS = 3;
 const INTAKE_COLUMN = 25;                // Y
@@ -35,13 +40,71 @@ const RECONCILE_SCAN_ROWS = 500;
 const RECONCILE_MIN_AGE_MS = 2 * 60 * 1000;
 
 // Owner-set script properties (Project Settings > Script properties), never taken from a request:
-//   RECEIVER_ENV = "staging" prefixes every notification subject with [STAGING].
-//   NOTIFY_TO    = operator inbox (default below).
+//   RECEIVER_ENV          = exactly "production" or "staging" (required; no default). Staging prefixes subjects with [STAGING].
+//   NOTIFY_TO             = operator inbox. Required in staging; production falls back to the default below.
+//   TARGET_SPREADSHEET_ID = spreadsheet to write to (required for a standalone script; optional when bound).
+const ENV_TABS = Object.freeze({ production: "Sheet1", staging: "QA_TEST" });
+const DEFAULT_NOTIFY_TO = "gautam.punj@technocratsdigimate.com";
+const REQUIRED_HEADERS = [
+  [REQUEST_ID_COLUMN, /^request id/i], [NOTIFY_STATUS_COLUMN, /^notification status/i],
+  [FORM_TYPE_COLUMN, /^form type/i], [INTEGRATION_STATUS_COLUMN, /^integration status/i]
+];
+function configError_(message) {
+  const e = new Error(message);
+  e.receiverConfig = true;
+  return e;
+}
+// Validated configuration. Throws (fails closed) when anything is missing or ambiguous.
+function receiverConfig_() {
+  const props = PropertiesService.getScriptProperties();
+  const env = String(props.getProperty("RECEIVER_ENV") || "");   // exact value only: no trimming or case folding
+  if (!Object.prototype.hasOwnProperty.call(ENV_TABS, env)) throw configError_("RECEIVER_ENV must be exactly production or staging");
+  const notifyTo = String(props.getProperty("NOTIFY_TO") || "").trim();
+  if (env === "staging" && !notifyTo) throw configError_("NOTIFY_TO is required in staging");
+  return {
+    env: env,
+    tab: ENV_TABS[env],
+    spreadsheetId: String(props.getProperty("TARGET_SPREADSHEET_ID") || "").trim(),
+    notifyTo: notifyTo || DEFAULT_NOTIFY_TO
+  };
+}
+// The one tab this deployment may write to, after checking that it exists and carries the v4 headers.
+function targetSheet_() {
+  const cfg = receiverConfig_();
+  let ss = null;
+  try { ss = cfg.spreadsheetId ? SpreadsheetApp.openById(cfg.spreadsheetId) : SpreadsheetApp.getActiveSpreadsheet(); }
+  catch (e) { throw configError_("spreadsheet cannot be opened"); }
+  if (!ss) throw configError_("no spreadsheet: set TARGET_SPREADSHEET_ID for a standalone script");
+  const sheet = ss.getSheetByName(cfg.tab);
+  if (!sheet) throw configError_("tab " + cfg.tab + " does not exist");
+  if (sheet.getName && sheet.getName() !== cfg.tab) throw configError_("tab name mismatch");
+  let header;
+  try { header = sheet.getRange(1, 1, 1, INTEGRATION_STATUS_COLUMN).getValues()[0]; }
+  catch (e) { throw configError_("tab " + cfg.tab + " has fewer than " + INTEGRATION_STATUS_COLUMN + " columns"); }
+  for (const [col, re] of REQUIRED_HEADERS) {
+    if (!re.test(String(header[col - 1] || "").trim())) throw configError_("tab " + cfg.tab + " header " + col + " is not the v4 header");
+  }
+  return sheet;
+}
 function receiverEnv_() {
-  return String(PropertiesService.getScriptProperties().getProperty("RECEIVER_ENV") || "production").toLowerCase();
+  return receiverConfig_().env;
 }
 function notifyTo_() {
-  return PropertiesService.getScriptProperties().getProperty("NOTIFY_TO") || "gautam.punj@technocratsdigimate.com";
+  return receiverConfig_().notifyTo;
+}
+// Run from the editor after setting the script properties: reports what this deployment would write to.
+function checkReceiverConfig() {
+  try {
+    const cfg = receiverConfig_();
+    const sheet = targetSheet_();
+    const report = { ok: true, env: cfg.env, tab: cfg.tab, standalone: !!cfg.spreadsheetId, rows: sheet.getLastRow() - 1,
+      notifyTo: cfg.notifyTo.replace(/^(.).*(@.*)$/, "$1***$2") };
+    console.log("Receiver configuration OK: " + JSON.stringify(report));
+    return report;
+  } catch (e) {
+    console.error("Receiver configuration REFUSED: " + e.message);
+    return { ok: false, reason: e.message };
+  }
 }
 function subjectPrefix_() {
   return receiverEnv_() === "staging" ? "[STAGING] " : "";
@@ -122,8 +185,12 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   let locked = false;
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-    if (!sheet) throw new Error("Sheet not found: " + SHEET_NAME);
+    let sheet;
+    try { sheet = targetSheet_(); } catch (configFailure) {
+      console.error("Receiver refused the request (fail-closed): " + configFailure.message);
+      return ContentService.createTextOutput(JSON.stringify({ success: false, error: "receiver_not_configured" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     const body = e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : {};
     const answers = body.answers || {};
     const utm = body.utm || {};
@@ -334,7 +401,11 @@ function bodyFromRow_(r) {
 
 // Time-driven: retries notifications for stored rows whose notification did not succeed.
 function reconcileNotifications() {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  let sheet;
+  try { sheet = targetSheet_(); } catch (configFailure) {
+    console.error("Notification reconciliation refused (fail-closed): " + configFailure.message);
+    return { checked: 0, sent: 0, failed: 0, dead: 0, refused: configFailure.message };
+  }
   const last = sheet.getLastRow();
   if (last < 2) return { checked: 0, sent: 0, failed: 0, dead: 0 };
   const n = Math.min(RECONCILE_SCAN_ROWS, last - 1);

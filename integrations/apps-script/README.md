@@ -98,8 +98,27 @@ website could not persist the provider jobs, for example `EROFS`, `EACCES` or `E
 `outbox_unavailable:*` received one unretried delivery attempt only: check HubSpot and Meta Events Manager for
 the request id and re-enter anything missing (see PRODUCTION-CONTROLS, "Outbox recovery").
 
+### Version 4 target selection (explicit, fail-closed)
+
 Script properties (Project Settings → Script properties; never taken from a request):
-`RECEIVER_ENV=staging` prefixes every subject with `[STAGING]`; `NOTIFY_TO` overrides the operator inbox.
+
+| Property | Rule |
+| --- | --- |
+| `RECEIVER_ENV` | **Required.** Exactly `production` or `staging`. Missing or any other value (`Staging`, `prod`, a trailing space) refuses every request with `{"success":false,"error":"receiver_not_configured"}`: no row, no email. The reconciler refuses too. There is no default |
+| Tab | Fixed in code, not configurable: `production` → `Sheet1`, `staging` → `QA_TEST`. A missing tab refuses; there is no fallback to another tab |
+| `TARGET_SPREADSHEET_ID` | The spreadsheet to open by id. Required for a standalone script project; optional for a script bound to the sheet. A wrong id refuses |
+| `NOTIFY_TO` | Operator inbox. **Required in staging** (staging never falls back to the production inbox). In staging every subject is prefixed `[STAGING]` |
+
+Before any write the receiver checks that the target tab is at least 36 columns wide and that AG1–AJ1 read
+"Request ID…", "Notification status", "Form type" and "Integration status". A tab without those headers (for
+example a Version 2/3 `Sheet1` with 32 columns) refuses, so Version 4 cannot run against a sheet that was not
+prepared for it. Run `checkReceiverConfig` from the editor to see the resolved environment, tab, row count and
+masked recipient, or the refusal reason.
+
+**Staging inside the live CRM:** use a separate **standalone** Apps Script project (script.google.com → New
+project) with `RECEIVER_ENV=staging`, `NOTIFY_TO` and `TARGET_SPREADSHEET_ID` set to the CRM. It writes only the
+`QA_TEST` tab. Never put staging properties or a staging deployment in the CRM's bound project: its Script
+Properties are shared by all its deployments and its triggers run the editor's latest code.
 
 Headers to add before deploying Version 4: `Request ID` (AG1), `Notification status` (AH1), `Form type` (AI1),
 `Integration status` (AJ1), plus the Version 3 headers Y1–AF1 if Version 3 was never deployed.

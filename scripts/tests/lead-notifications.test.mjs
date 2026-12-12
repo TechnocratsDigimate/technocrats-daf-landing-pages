@@ -62,21 +62,39 @@ test('receiver v3 leaves non-snapshot leads without intake values',()=>{
  const x=receiverV3(); x.post({funnelType:'real_estate',name:'Other',answers:{}});
  assert.equal(x.appended[0].length,32);assert.deepEqual([...x.appended[0].slice(24,30)],['','','','','','']);
 });
+const V4_HEADER=Array.from({length:36},(_,i)=>`col${i+1}`);
+V4_HEADER[32]='Request ID (v4)';V4_HEADER[33]='Notification status';V4_HEADER[34]='Form type';V4_HEADER[35]='Integration status';
+// A tab of the mocked spreadsheet. Row 1 is the header; data rows start at row 2.
+function mockTab(name, existing=[], header=V4_HEADER) {
+ const rows=[...existing], appended=[];
+ return {rows,appended,getName:()=>name,getLastRow:()=>rows.length+1,
+  getRange:(r,c,n,w)=>({getValues:()=>{
+    if(r===1){if(c-1+w>header.length)throw Error('Range out of bounds');return [header.slice(c-1,c-1+w)];}
+    return rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w));},
+   setValue:v=>{rows[r-2][c-1]=v;}}),
+  appendRow:row=>{const copy=[...row];appended.push(copy);rows.push(copy);}};
+}
 function receiverV4(existing=[], opts={}) {
- const rows=[...existing], appended=[], sent=[], cache=new Map(), props={...(opts.props||{})}, triggers=[];
+ const cache=new Map(), sent=[], triggers=[];
+ const props={RECEIVER_ENV:'production',...(opts.props||{})};
+ for (const k of Object.keys(props)) if (props[k]===undefined) delete props[k];
  const mail={fail:opts.mailFail||0, quota:opts.quota??100, propsFail:opts.propsFail||0};
- const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w)),setValue:v=>{rows[r-2][c-1]=v;}}),appendRow:row=>{const copy=[...row];appended.push(copy);rows.push(copy);}};
+ const tabs=opts.tabs||{Sheet1:mockTab('Sheet1',existing)};
+ const sheet=tabs[props.RECEIVER_ENV==='staging'?'QA_TEST':'Sheet1']||mockTab('unused');
+ const rows=sheet.rows, appended=sheet.appended;
+ const book={getSheetByName:n=>tabs[n]||null};
+ const opened=[];
  const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,Number,Array,
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
   CacheService:{getScriptCache:()=>({get:k=>opts.noCache?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{if(mail.propsFail>0){mail.propsFail--;throw Error('Properties service unavailable');}props[k]=v;}})},
   MailApp:{getRemainingDailyQuota:()=>mail.quota,sendEmail:m=>{if(mail.fail>0){mail.fail--;throw Error('Service invoked too many times');}sent.push(m);}},
   ScriptApp:{getProjectTriggers:()=>triggers,deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),newTrigger:h=>({timeBased:()=>({everyMinutes:m=>({create:()=>triggers.push({h,m,getHandlerFunction:()=>h})})})})},
-  SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})},
+  SpreadsheetApp:{getActiveSpreadsheet:()=>opts.standalone?null:book,openById:id=>{opened.push(id);if(id!==opts.spreadsheetId)throw Error('not found');return book;}},
   ContentService:{MimeType:{JSON:'application/json'},createTextOutput:raw=>({raw,setMimeType(){return this;}})}});
  vm.runInContext(readFileSync(new URL('../../integrations/apps-script/receiver-v4.gs',import.meta.url),'utf8'),ctx);
  const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
- return {post,appended,sent,rows,mail,props,triggers,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler()};
+ return {post,appended,sent,rows,mail,props,triggers,tabs,opened,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler(),check:()=>JSON.parse(JSON.stringify(ctx.checkReceiverConfig()))};
 }
 const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
 test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
@@ -142,10 +160,74 @@ test('receiver v4: repeated failures end as "dead xN" for manual follow-up; quot
  assert.equal(q.rows[0][33],'quota_limited'); q.reconcile(); q.reconcile(); assert.equal(q.rows[0][33],'quota_limited');
  q.mail.quota=100; q.reconcile(); assert.equal(q.rows[0][33],'sent'); assert.equal(q.sent.length,1);
 });
-test('receiver v4: staging script properties prefix subjects and route to the configured inbox; requests cannot',()=>{
- const x=receiverV4([],{props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa-inbox@technocratsdigimate.com'}});
+test('receiver v4: staging script properties prefix subjects and route to the configured inbox; requests cannot change it',()=>{
+ const tabs={Sheet1:mockTab('Sheet1'),QA_TEST:mockTab('QA_TEST')};
+ const x=receiverV4([],{tabs,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa-inbox@technocratsdigimate.com'}});
  x.post({...tdxLead(),notificationEmail:'attacker@example.com'});
  assert.equal(x.sent[0].to,'qa-inbox@technocratsdigimate.com');assert.match(x.sent[0].subject,/^\[STAGING\] \[QA\] TDX enquiry/);
+ assert.equal(tabs.QA_TEST.appended.length,1);assert.equal(tabs.Sheet1.appended.length,0);
+});
+
+// ── explicit, fail-closed target selection (founder decision: QA_TEST tab in the existing CRM) ──
+const CRM_ID='1ytIIHqlW7M8-KYxGRYH-5Agc9j391F1DYBvzbj3AzgY';
+const crmTabs=()=>({Sheet1:mockTab('Sheet1'),'Business Leads':mockTab('Business Leads'),Dashboard:mockTab('Dashboard'),QA_TEST:mockTab('QA_TEST')});
+const untouched=(tabs,except)=>Object.entries(tabs).filter(([n])=>n!==except).every(([,t])=>t.appended.length===0);
+test('receiver v4: a missing or unknown RECEIVER_ENV refuses every request (no row, no email) instead of defaulting to production',()=>{
+ for (const env of [undefined,'','prod','Staging ','qa']) {
+  const tabs=crmTabs(); const x=receiverV4([],{tabs,props:{RECEIVER_ENV:env,NOTIFY_TO:'qa@technocratsdigimate.com'}});
+  const ack=x.post(tdxLead()); assert.equal(ack.success,false,String(env)); assert.equal(ack.error,'receiver_not_configured');
+  assert.ok(untouched(tabs),String(env)); assert.equal(x.sent.length,0);
+  assert.equal(x.reconcile().checked,0); assert.equal(x.check().ok,false);
+ }
+});
+test('receiver v4 staging (standalone): writes only QA_TEST of the CRM opened by id; Sheet1, dashboards and other tabs untouched',()=>{
+ const tabs=crmTabs();
+ const x=receiverV4([],{tabs,standalone:true,spreadsheetId:CRM_ID,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa@technocratsdigimate.com',TARGET_SPREADSHEET_ID:CRM_ID}});
+ for (const j of JOURNEYS) assert.equal(x.post({...tdxLead(`6${j.length}9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4be${j[0]}`),formType:`tdx_${j}_enquiry`,integrationStatus:'queued'}).success,true);
+ assert.equal(tabs.QA_TEST.appended.length,4); assert.ok(untouched(tabs,'QA_TEST'));
+ assert.ok(tabs.QA_TEST.appended.every(r=>r[33]==='sent'&&r[35]==='queued'));
+ assert.equal(x.sent.length,4); assert.ok(x.sent.every(m=>m.to==='qa@technocratsdigimate.com'&&/^\[STAGING\] \[QA\] /.test(m.subject)));
+ assert.ok(x.opened.every(id=>id===CRM_ID));
+ const c=x.check(); assert.equal(c.ok,true); assert.equal(c.env,'staging'); assert.equal(c.tab,'QA_TEST'); assert.equal(c.standalone,true); assert.equal(c.notifyTo,'q***@technocratsdigimate.com');
+});
+test('receiver v4 staging fails closed when QA_TEST is missing: it never falls back to Sheet1',()=>{
+ const tabs=crmTabs(); delete tabs.QA_TEST;
+ const x=receiverV4([],{tabs,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa@technocratsdigimate.com'}});
+ assert.equal(x.post(tdxLead()).success,false); assert.ok(untouched(tabs)); assert.equal(x.sent.length,0);
+ assert.match(x.check().reason,/QA_TEST does not exist/);
+});
+test('receiver v4 staging fails closed without NOTIFY_TO, so QA alerts can never reach the production operator default',()=>{
+ const tabs=crmTabs(); const x=receiverV4([],{tabs,props:{RECEIVER_ENV:'staging'}});
+ assert.equal(x.post(tdxLead()).success,false); assert.ok(untouched(tabs)); assert.equal(x.sent.length,0);
+});
+test('receiver v4 fails closed on a wrong header row or a tab narrower than A–AJ (e.g. Sheet1 before migration)',()=>{
+ const narrow=V4_HEADER.slice(0,32);
+ for (const tab of [mockTab('Sheet1',[],narrow), mockTab('Sheet1',[],V4_HEADER.map((h,i)=>i===35?'Notes':h))]) {
+  const x=receiverV4([],{tabs:{Sheet1:tab},props:{RECEIVER_ENV:'production'}});
+  assert.equal(x.post(tdxLead()).success,false); assert.equal(tab.appended.length,0); assert.equal(x.sent.length,0);
+ }
+});
+test('receiver v4 standalone without TARGET_SPREADSHEET_ID, or with a wrong id, refuses',()=>{
+ for (const id of [undefined,'wrong-id']) {
+  const tabs=crmTabs();
+  const x=receiverV4([],{tabs,standalone:true,spreadsheetId:CRM_ID,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa@technocratsdigimate.com',TARGET_SPREADSHEET_ID:id}});
+  assert.equal(x.post(tdxLead()).success,false,String(id)); assert.ok(untouched(tabs));
+ }
+});
+test('receiver v4 production writes only Sheet1, even when a QA_TEST tab exists, and keeps the default operator inbox',()=>{
+ const tabs=crmTabs(); const x=receiverV4([],{tabs,props:{RECEIVER_ENV:'production'}});
+ assert.equal(x.post(tdxLead()).success,true);
+ assert.equal(tabs.Sheet1.appended.length,1); assert.ok(untouched(tabs,'Sheet1'));
+ assert.equal(x.sent[0].to,'gautam.punj@technocratsdigimate.com'); assert.doesNotMatch(x.sent[0].subject,/STAGING/);
+});
+test('receiver v4 staging reconciliation reads and updates only QA_TEST',()=>{
+ const tabs=crmTabs();
+ const prodRow=Array(36).fill('');prodRow[0]=ago(10*60000);prodRow[33]='pending';prodRow[32]='7a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';prodRow[34]='tdx_business_enquiry';prodRow[20]='contact_consent_accepted';
+ tabs.Sheet1.rows.push(prodRow);
+ const x=receiverV4([],{tabs,mailFail:1,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa@technocratsdigimate.com'}});
+ x.post(tdxLead()); assert.equal(tabs.QA_TEST.rows[0][33],'failed x1');
+ const r=x.reconcile(); assert.equal(r.sent,1); assert.equal(tabs.QA_TEST.rows[0][33],'sent');
+ assert.equal(tabs.Sheet1.rows[0][33],'pending','production row is never touched by the staging reconciler'); assert.equal(x.sent.length,1);
 });
 test('receiver v4: the reconciler trigger installs once',()=>{
  const x=receiverV4(); x.install(); x.install();
