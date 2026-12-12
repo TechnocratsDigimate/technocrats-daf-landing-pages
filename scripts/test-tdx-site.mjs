@@ -7,6 +7,8 @@ import { deliverOnce, __simulateRestart } from "../lib/site/lead-ledger.ts";
 import { enqueueIntegrations, stageIntegrations, confirmIntegrations, activateOutbox, drainOutbox, outboxStatus, outboxHealth, requeueDead, housekeeping, OutboxUnavailable, BACKOFF_MS, MAX_ATTEMPTS, __configureOutbox, __resetOutbox } from "../lib/site/lead-outbox.ts";
 import { resolveDeployEnv, resolveDeployment, destinations } from "../lib/site/deploy-env.ts";
 import { trackingModeFor } from "../lib/site/tracking-mode.ts";
+import { qaClassFor } from "../lib/site/qa-class.ts";
+import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -412,4 +414,21 @@ test("tracking loads the live GTM container only on production hosts", () => {
   assert.equal(trackingModeFor("localhost", "Abc123_-xyz", "env-7"), "staging");
   assert.equal(trackingModeFor("localhost", "x&gtm_auth=1", "env-7"), "off");
   assert.equal(trackingModeFor("localhost", "Abc123_-xyz", "live"), "off");
+});
+
+test("QA class: staging is always QA; production only with the operator key matching TDX_QA_KEY_SHA256", () => {
+  const key = "k".repeat(16) + "0123456789abcdef0123456789abcdef";
+  const hash = createHash("sha256").update(key).digest("hex");
+  assert.equal(qaClassFor("staging", undefined, undefined), "staging");
+  assert.equal(qaClassFor("staging", "anything", hash), "staging");
+  assert.equal(qaClassFor("production", key, hash), "verified");
+  assert.equal(qaClassFor("production", key, hash.toUpperCase()), "verified");
+  // fail-safe: genuine unless the exact key is presented and a valid hash is configured
+  assert.equal(qaClassFor("production", undefined, hash), "");
+  assert.equal(qaClassFor("production", key + "x", hash), "");
+  assert.equal(qaClassFor("production", hash, hash), "", "the hash itself is not the key");
+  assert.equal(qaClassFor("production", "short", createHash("sha256").update("short").digest("hex")), "", "keys under 32 characters are refused");
+  assert.equal(qaClassFor("production", key, undefined), "");
+  assert.equal(qaClassFor("production", key, "not-a-hash"), "");
+  assert.equal(qaClassFor("production", "qa", hash), "");
 });

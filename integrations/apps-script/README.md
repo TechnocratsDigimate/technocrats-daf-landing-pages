@@ -62,12 +62,19 @@ Until Version 3 is deployed, the page and API work unchanged: Version 2 ignores 
   a known id is acknowledged as `{success:true, duplicate:true}` with no new row and no second notification.
   Requests without an id (existing funnels) behave exactly as Version 3.
 - **TDX enquiry notifications** for `tdx_business|agency|ai|strategic_enquiry` with contact consent, to the same
-  fixed inbox, sharing the 50/day cap. QA submissions (`utm_source=qa` or an example.com address) are subject-prefixed
-  `[QA]` and marked DO NOT CONTACT. The enquirer is never emailed.
+  fixed inbox, sharing the 50/day cap. QA submissions are subject-prefixed `[QA]`, marked DO NOT CONTACT and
+  stored with Y (intake) = `qa`. The enquirer is never emailed.
+- **QA classification (v4).** Never from UTM parameters, the email address or marketing consent: anyone can set those,
+  and a genuine enquiry must never be suppressed by them. Every request to a `RECEIVER_ENV=staging` receiver is QA.
+  In production a request is QA only when the website's server sends `qaClass: "verified"`, which it does only after
+  verifying the operator's QA key (`lib/site/qa-class.ts`, `TDX_QA_KEY_SHA256`). This also replaces the Version 3
+  rule above for snapshots: in v4 a production snapshot with `utm_source=qa` is a normal request and uses capacity.
+  The website then sends nothing to HubSpot or Meta for that request.
 
 Deploy (founder): add the header `Request ID` in AG1 (plus the Version 3 headers Y1–AF1 if V3 was never deployed),
-then follow the Version 3 steps 2–5 with `receiver-v4.gs`. The QA step should submit one `/contact` enquiry with
-`?utm_source=qa`, confirm one row with AG filled and one `[QA]` email, resubmit the same request (browser back,
+then follow the Version 3 steps 2–5 with `receiver-v4.gs`. The QA step should submit one `/contact` enquiry as a
+verified production QA request (the operator QA key, see the release checklist; decline optional cookies), confirm one
+row with AG filled and Y = `qa` and one `[QA]` email, resubmit the same request (browser back,
 send again) and confirm no second row, then delete the QA row.
 
 Until Version 4 is deployed the website still de-duplicates retries within the running server process

@@ -96,7 +96,7 @@ function receiverV4(existing=[], opts={}) {
  const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
  return {post,appended,sent,rows,mail,props,triggers,tabs,opened,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler(),check:()=>JSON.parse(JSON.stringify(ctx.checkReceiverConfig()))};
 }
-const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
+const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({qaClass:'verified',formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
 test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
  const x=receiverV4(); const first=x.post(tdxLead()); const again=x.post(tdxLead());
  assert.equal(first.success,true);assert.equal(first.duplicate,undefined);assert.equal(again.success,true);assert.equal(again.duplicate,true);
@@ -252,4 +252,38 @@ test('receiver v4: the website integration status is stored in AJ, sanitised',()
  x.post({...tdxLead(),integrationStatus:'outbox_unavailable:EROFS'});
  x.post({...tdxLead('9a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'),integrationStatus:'=HYPERLINK("http://x")'});
  assert.equal(x.rows[0][35],'outbox_unavailable:EROFS'); assert.equal(x.rows[1][35],'HYPERLINKhttp:x','no formula can be injected');
+});
+
+// ── QA classification: never from UTM, email or consent; staging always QA; production only server-verified ──
+const genuine=(id,extra={})=>({...tdxLead(id),qaClass:undefined,...extra});
+test('receiver v4 production: utm_source=qa or an example.com email does NOT mark a genuine enquiry as QA',()=>{
+ const x=receiverV4();
+ x.post(genuine('6a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));                                   // utm_source qa + qa@example.com
+ x.post(genuine('6b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{utm:{utm_source:'tdx_qa'}}));
+ x.post(genuine('6c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{qaClass:'staging'}));                // only "verified" counts in production
+ x.post(genuine('6d9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{qaClass:'VERIFIED '}));
+ assert.equal(x.sent.length,4);
+ for (const m of x.sent) { assert.match(m.subject,/^TDX enquiry: /); assert.doesNotMatch(m.body,/DO NOT CONTACT/); }
+ assert.deepEqual(x.appended.map(r=>r[24]),['','','','']);
+});
+test('receiver v4 production: a server-verified QA enquiry is labelled in the row and the notification',()=>{
+ const x=receiverV4(); x.post(tdxLead('6e9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{}));
+ assert.equal(x.appended[0][24],'qa'); assert.equal(x.appended[0][14],'',"no UTM needed");
+ assert.match(x.sent[0].subject,/^\[QA\] TDX enquiry: /); assert.match(x.sent[0].body,/DO NOT CONTACT/);
+});
+test('receiver v4 production: a snapshot request with utm_source=qa is a genuine request (capacity applies, not suppressed)',()=>{
+ const x=receiverV4(); const {requestId,...noId}=v3lead({utm_source:'qa'}); void requestId; x.post(noId);
+ assert.equal(x.appended[0][24],'accepted');
+});
+test('receiver v4 staging: every submission is QA, with or without consent-gated UTMs',()=>{
+ const tabs=crmTabs(); const x=receiverV4([],{tabs,props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa@technocratsdigimate.com'}});
+ x.post(genuine('7a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{utm:undefined,email:'someone@technocratsdigimate.com'}));
+ x.post(genuine('7b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',{utm:{utm_source:'meta'}}));
+ const rows=tabs.QA_TEST.appended; assert.equal(rows.length,2); assert.deepEqual(rows.map(r=>r[24]),['qa','qa']);
+ assert.deepEqual(x.sent.map(m=>m.subject.slice(0,15)),['[STAGING] [QA] ','[STAGING] [QA] ']);
+ assert.equal(tabs.Sheet1.appended.length,0);
+});
+test('receiver v4 production: a verified QA row keeps its [QA] label when the notification is retried by the reconciler',()=>{
+ const x=receiverV4([],{mailFail:1}); x.post(tdxLead('7c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
+ assert.equal(x.sent.length,0); x.reconcile(); assert.equal(x.sent.length,1); assert.match(x.sent[0].subject,/^\[QA\] /);
 });

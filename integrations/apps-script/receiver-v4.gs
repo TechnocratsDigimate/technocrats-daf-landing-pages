@@ -156,8 +156,12 @@ function requestAlreadyStored_(sheet, requestId) {
   return false;
 }
 
-function isQaLead_(utm) {
-  return ["qa", "tdx_qa"].includes(String((utm || {}).utm_source || "").toLowerCase());
+// QA classification never comes from UTM parameters or the email address: anyone can set those, and a
+// genuine enquiry must never be suppressed by them. Every staging request is QA. In production a lead is QA
+// only when the website's server marked it after verifying the operator's QA key (qaClass "verified").
+// A stored row keeps the classification in the intake column (Y) for later notification retries.
+function isQaLead_(body) {
+  return receiverEnv_() === "staging" || String((body || {}).qaClass || "") === "verified";
 }
 
 function weekStartUtc_(now) {
@@ -206,8 +210,10 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ success: true, duplicate: true, message: "Lead already stored" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
+    const qa = isQaLead_(body);
+    if (!isSnapshot && qa) intake = "qa";
     if (isSnapshot) {
-      if (isQaLead_(utm)) intake = "qa";
+      if (qa) intake = "qa";
       else if (acceptedThisWeek_(sheet, now) >= SNAPSHOT_WEEKLY_CAPACITY) intake = "waitlist";
       else { intake = "accepted"; due = addBusinessDays_(now, SNAPSHOT_DELIVERY_BUSINESS_DAYS); }
     }
@@ -319,7 +325,7 @@ function notifyTdxEnquiry_(body) {
   const m = /^tdx_(business|agency|ai|strategic)_enquiry$/.exec(body.formType || "");
   if (!m || body.consent !== "contact_consent_accepted" || !validRequestId_(body.requestId)) return "not_applicable";
   const answers = body.answers || {};
-  const qa = isQaLead_(body.utm) || /@example\.(com|org|net)$/i.test(String(answers.email || ""));
+  const qa = isQaLead_(body) || body.intakeStatus_ === "qa";
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return "busy";
   try {

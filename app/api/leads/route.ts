@@ -7,6 +7,7 @@ import { type Destinations, destinations, diagnosticHost, resolveDeployment } fr
 import {
   type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
 } from "@/lib/site/lead-outbox";
+import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -191,11 +192,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, message: "Check your contact details and consent, then try again." }, { status: 400 });
     }
   }
-  const payload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body, dest);
+  // QA classification is decided here on the server, independent of consent (see lib/site/qa-class.ts).
+  const qaClass = qaClassFor(dest.env, request.headers.get(QA_KEY_HEADER) ?? request.cookies.get(QA_KEY_COOKIE)?.value);
+  const leadPayload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body, dest);
+  const payload = qaClass ? { ...leadPayload, qaClass } : leadPayload;
 
   // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
-  // Meta CAPI so test submissions reach only the configured (mock) webhook.
-  const qaIsolated = process.env.LEADS_QA_ISOLATION === "true";
+  // Meta CAPI so test submissions reach only the configured (mock) webhook. A verified production QA
+  // submission is isolated the same way: it never reaches production HubSpot or Meta.
+  const qaIsolated = process.env.LEADS_QA_ISOLATION === "true" || qaClass === "verified";
 
   function integrationJobs(): NewJob[] {
     if (qaIsolated) return [];
