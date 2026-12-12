@@ -338,7 +338,11 @@ async function send(job: Job): Promise<SendResult> {
       cache: "no-store",
       signal: controller.signal,
     });
-    if (res.ok) return { ok: true, permanent: false, status: res.status };
+    if (res.ok) {
+      // TEMPORARY STAGING DIAGNOSTIC (remove after acceptance evidence): records Meta's success response.
+      if (job.provider === "capi" && job.env === "staging") await recordCapiDiagnostic(job, res);
+      return { ok: true, permanent: false, status: res.status };
+    }
     const permanent = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
     const text = await res.text().catch(() => "");
     return { ok: false, permanent, status: res.status, error: text.slice(0, 300) };
@@ -348,6 +352,44 @@ async function send(job: Job): Promise<SendResult> {
     clearTimeout(timer);
   }
 }
+
+// ─── TEMPORARY STAGING DIAGNOSTIC (remove after acceptance evidence) ──────────
+// Staging only. Keeps Meta's CAPI success response: HTTP status, events_received, fbtrace_id, Meta's
+// messages and the event id. Never the token, the request payload or any personal data. Last 20 only.
+const capiDiagDir = () => path.join(root("staging"), "capi-diagnostic");
+export type CapiDiagnostic = {
+  at: string; eventId: string | null; httpStatus: number; eventsReceived: number | null;
+  fbtraceId: string | null; messages: unknown[]; testEventCodeSent: boolean;
+};
+async function recordCapiDiagnostic(job: Job, res: Response) {
+  try {
+    const parsed = JSON.parse(await res.text()) as { events_received?: unknown; fbtrace_id?: unknown; messages?: unknown };
+    const data = (job.body as { data?: { event_id?: unknown }[] }).data;
+    const eventId = typeof data?.[0]?.event_id === "string" ? data[0].event_id : null;
+    const rec: CapiDiagnostic = {
+      at: new Date(deps.now()).toISOString(),
+      eventId,
+      httpStatus: res.status,
+      eventsReceived: typeof parsed.events_received === "number" ? parsed.events_received : null,
+      fbtraceId: typeof parsed.fbtrace_id === "string" ? parsed.fbtrace_id.slice(0, 64) : null,
+      messages: Array.isArray(parsed.messages) ? parsed.messages.slice(0, 5).map((m) => String(m).slice(0, 200)) : [],
+      testEventCodeSent: Boolean(job.target.testEventCode),
+    };
+    fs.mkdirSync(capiDiagDir(), { recursive: true, mode: 0o700 });
+    writeAtomic(path.join(capiDiagDir(), `${deps.now()}-${job.id}.json`), JSON.stringify(rec));
+    const files = listJson(capiDiagDir()).sort();
+    for (const f of files.slice(0, Math.max(0, files.length - 20))) fs.rmSync(path.join(capiDiagDir(), f), { force: true });
+    console.info("[lead-outbox] staging CAPI diagnostic", rec);
+  } catch (err) {
+    console.warn("[lead-outbox] staging CAPI diagnostic not recorded", { error: (err as Error).name });
+  }
+}
+export function capiDiagnostics(): CapiDiagnostic[] {
+  return listJson(capiDiagDir()).sort().reverse().map((f) => {
+    try { return JSON.parse(fs.readFileSync(path.join(capiDiagDir(), f), "utf8")) as CapiDiagnostic; } catch { return null; }
+  }).filter((r): r is CapiDiagnostic => r !== null);
+}
+// ─── end TEMPORARY STAGING DIAGNOSTIC ─────────────────────────────────────────
 
 export type DrainReport = { sent: number; retried: number; dead: number; skipped: number; recovered: number; foreign: number };
 const draining = new Map<DeployEnv, Promise<DrainReport>>();

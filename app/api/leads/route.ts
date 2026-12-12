@@ -5,7 +5,7 @@ import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
 import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
 import {
-  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
+  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations, capiDiagnostics
 } from "@/lib/site/lead-outbox";
 
 function sha256(value: string): string {
@@ -34,6 +34,8 @@ export async function GET(request: NextRequest) {
       outbox: health.ok ? "ok" : `unavailable:${health.code}`,
       needsReconciliation: st.dead + st.unconfirmed.length + st.unexpanded + st.corrupt > 0,
       stagingCollisions: destinations(resolved.env).collisions,
+      // TEMPORARY STAGING DIAGNOSTIC (remove after acceptance evidence): never present in production.
+      ...(resolved.env === "staging" ? { capiDiagnostics: capiDiagnostics() } : {}),
     },
     { status: 405 }
   );
