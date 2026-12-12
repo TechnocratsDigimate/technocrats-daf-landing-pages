@@ -3,8 +3,10 @@ import { createHash } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
-import { type Destinations, destinations, requestHost, resolveDeployEnv } from "@/lib/site/deploy-env";
-import { type NewJob, drainOutbox, enqueueIntegrations } from "@/lib/site/lead-outbox";
+import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
+import {
+  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
+} from "@/lib/site/lead-outbox";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -13,10 +15,26 @@ function sha256(value: string): string {
 // ─── GET: health / method-check ───────────────────────────────────────────────
 // Browsers and uptime monitors hit this URL via GET.
 // Return 405 so Hostinger's reverse proxy gets a valid HTTP response (not 503).
+// It also drives outbox recovery: an hourly GET (hPanel cron) resumes pending provider deliveries.
 export async function GET(request: NextRequest) {
-  // deployEnv shows which destination set this deployment resolves to (no destination ids or secrets).
+  // Diagnostics only: environment, the Host header as received, outbox health. No destinations or secrets.
+  const resolved = resolveDeployment(request.headers);
+  if (!resolved.ok) {
+    return NextResponse.json({ ok: false, deployEnv: null, refused: resolved.reason, host: diagnosticHost(request.headers) }, { status: 503 });
+  }
+  const health = outboxHealth(resolved.env);
+  const st = outboxStatus(resolved.env);
+  if (health.ok) void drainOutbox(resolved.env);
   return NextResponse.json(
-    { ok: false, message: "Use POST to submit leads.", deployEnv: resolveDeployEnv(requestHost(request.headers)) },
+    {
+      ok: false,
+      message: "Use POST to submit leads.",
+      deployEnv: resolved.env,
+      host: diagnosticHost(request.headers),
+      outbox: health.ok ? "ok" : `unavailable:${health.code}`,
+      needsReconciliation: st.dead + st.unconfirmed.length + st.unexpanded + st.corrupt > 0,
+      stagingCollisions: destinations(resolved.env).collisions,
+    },
     { status: 405 }
   );
 }
@@ -120,7 +138,19 @@ export async function POST(request: NextRequest) {
 
   // Destinations for this deployment: production keeps its existing ones; any other host (PR preview,
   // staging) reaches only *_STAGING destinations and never falls back to production.
-  const dest = destinations(resolveDeployEnv(requestHost(request.headers)));
+  // Fail closed: a conflicting or spoofed deployment signal reaches no destination at all.
+  const resolved = resolveDeployment(request.headers);
+  if (!resolved.ok) {
+    console.error("[/api/leads] deployment could not be resolved safely; request refused.", {
+      reason: resolved.reason,
+      host: diagnosticHost(request.headers),
+    });
+    return NextResponse.json(
+      { ok: false, message: "We could not take your request right now. Please contact us on WhatsApp." },
+      { status: 503 }
+    );
+  }
+  const dest = destinations(resolved.env);
 
   // Isolated snapshot flow: validated contact consent and acknowledged routing.
   // Existing funnels continue through their unchanged handler below.
@@ -223,19 +253,39 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // TDX enquiries: claim the event id once (durable, cross-restart) and hand delivery to the outbox, which
-  // retries failed provider requests and keeps undeliverable ones for reconciliation.
-  function dispatchIntegrations(): boolean {
-    const jobs = integrationJobs();
-    if (!leadEventId) { sendDirect(jobs); return true; }
+  // TDX enquiries with an event id: every provider job is staged durably BEFORE the receiver is called, and
+  // the outcome is written into the stored row (integrationStatus), so a degraded outbox is never silent:
+  //   "queued"                      jobs staged; confirmed and sent after the receiver acknowledges
+  //   "none"                        no provider applies (no consent for CAPI, QA isolation, ...)
+  //   "outbox_unavailable:<code>"   storage failed: one direct, unretried attempt is made after the
+  //                                 acknowledgement; the row is the reconciliation record (verify in
+  //                                 HubSpot / Meta before re-sending)
+  const tdxJobs = isTdxEnquiry && leadEventId ? integrationJobs() : [];
+  let integrationStatus = tdxJobs.length ? "queued" : "none";
+  if (tdxJobs.length) {
     try {
-      if (!enqueueIntegrations(leadEventId, jobs)) return false;
-      void drainOutbox();
-      return true;
+      const staged = stageIntegrations(dest.env, leadEventId, tdxJobs);
+      if (staged === "refused") throw new OutboxUnavailable("REFUSED");
     } catch (err) {
-      console.error("[/api/leads] outbox unavailable; sending without retry.", err);
-      sendDirect(jobs);
-      return true;
+      const code = err instanceof OutboxUnavailable ? err.code : "EIO";
+      integrationStatus = `outbox_unavailable:${code}`;
+      console.error("[/api/leads] RECONCILE: outbox unavailable; provider delivery recorded in the lead row.", { eventId: leadEventId, code });
+    }
+  }
+
+  function dispatchIntegrations(duplicate: boolean) {
+    if (!leadEventId) { sendDirect(integrationJobs()); return; }
+    if (!tdxJobs.length) return;
+    if (integrationStatus !== "queued") {
+      // Degraded: only the request that created the row attempts delivery, so retries add nothing.
+      if (!duplicate) sendDirect(tdxJobs);
+      return;
+    }
+    try {
+      if (confirmIntegrations(dest.env, leadEventId)) void drainOutbox(dest.env);
+    } catch (err) {
+      // The staged jobs stay in held/; operators see them as "unconfirmed" and confirm once the row is verified.
+      console.error("[/api/leads] RECONCILE: staged lead could not be confirmed.", { eventId: leadEventId, error: (err as Error).message });
     }
   }
 
@@ -244,7 +294,7 @@ export async function POST(request: NextRequest) {
   // TDX enquiries carry a client eventId: forward it as the receiver's requestId (UUID form), so the
   // receiver can de-duplicate durably, and route delivery through the idempotency ledger.
   const requestId = leadEventId.replace(/^tdx-/, "");
-  const webhookPayload = isTdxEnquiry && leadEventId ? { ...payload, requestId } : payload;
+  const webhookPayload = isTdxEnquiry && leadEventId ? { ...payload, requestId, integrationStatus } : payload;
   const result = (b: Record<string, unknown>, init?: { status: number }): LedgerResult => ({ status: init?.status ?? 200, body: b });
 
   async function deliver(): Promise<LedgerResult> {
@@ -309,7 +359,7 @@ export async function POST(request: NextRequest) {
         }
         // With an eventId the durable claim decides: a receiver "duplicate" whose integrations were never
         // enqueued (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
-        if (leadEventId || !duplicate) dispatchIntegrations();
+        if (leadEventId || !duplicate) dispatchIntegrations(duplicate);
       }
 
       return result({ ok: true, duplicate });

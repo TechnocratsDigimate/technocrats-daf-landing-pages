@@ -64,12 +64,12 @@ test('receiver v3 leaves non-snapshot leads without intake values',()=>{
 });
 function receiverV4(existing=[], opts={}) {
  const rows=[...existing], appended=[], sent=[], cache=new Map(), props={...(opts.props||{})}, triggers=[];
- const mail={fail:opts.mailFail||0, quota:opts.quota??100};
+ const mail={fail:opts.mailFail||0, quota:opts.quota??100, propsFail:opts.propsFail||0};
  const sheet={getLastRow:()=>rows.length+1,getRange:(r,c,n,w)=>({getValues:()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w)),setValue:v=>{rows[r-2][c-1]=v;}}),appendRow:row=>{const copy=[...row];appended.push(copy);rows.push(copy);}};
  const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,Number,Array,
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
   CacheService:{getScriptCache:()=>({get:k=>opts.noCache?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
-  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>props[k]=v})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{if(mail.propsFail>0){mail.propsFail--;throw Error('Properties service unavailable');}props[k]=v;}})},
   MailApp:{getRemainingDailyQuota:()=>mail.quota,sendEmail:m=>{if(mail.fail>0){mail.fail--;throw Error('Service invoked too many times');}sent.push(m);}},
   ScriptApp:{getProjectTriggers:()=>triggers,deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),newTrigger:h=>({timeBased:()=>({everyMinutes:m=>({create:()=>triggers.push({h,m,getHandlerFunction:()=>h})})})})},
   SpreadsheetApp:{getActiveSpreadsheet:()=>({getSheetByName:()=>sheet})},
@@ -82,7 +82,7 @@ const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=
 test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
  const x=receiverV4(); const first=x.post(tdxLead()); const again=x.post(tdxLead());
  assert.equal(first.success,true);assert.equal(first.duplicate,undefined);assert.equal(again.success,true);assert.equal(again.duplicate,true);
- assert.equal(x.appended.length,1);assert.equal(x.appended[0].length,35);assert.equal(x.appended[0][32],'1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed');
+ assert.equal(x.appended.length,1);assert.equal(x.appended[0].length,36);assert.equal(x.appended[0][32],'1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed');
  assert.equal(x.sent.length,1);
 });
 test('receiver v4 de-duplicates from the sheet when the cache has been evicted',()=>{
@@ -150,4 +150,24 @@ test('receiver v4: staging script properties prefix subjects and route to the co
 test('receiver v4: the reconciler trigger installs once',()=>{
  const x=receiverV4(); x.install(); x.install();
  assert.equal(x.triggers.length,1); assert.equal(x.triggers[0].h,'reconcileNotifications'); assert.equal(x.triggers[0].m,15);
+});
+
+test('receiver v4: an email sent but not recorded (property write fails) is marked sent and never resent',()=>{
+ const x=receiverV4([],{propsFail:1}); x.post(tdxLead());
+ assert.equal(x.sent.length,1); assert.equal(x.rows[0][33],'sent','marked sent although the id was not recorded');
+ x.reconcile(); x.reconcile(); assert.equal(x.sent.length,1,'no second email');
+});
+test('receiver v4: residual window — execution killed between send and any record gives exactly one extra email',()=>{
+ // State after a hard termination right after MailApp.sendEmail returned: one email out, no id, row still pending.
+ const row=Array(36).fill('');row[0]=ago(10*60000);row[13]=JSON.stringify({name:'QA',email:'qa@example.com'});row[14]='qa';row[20]='contact_consent_accepted';row[32]='8a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';row[33]='pending';row[34]='tdx_business_enquiry';
+ const x=receiverV4([row]); x.sent.push({subject:'(email sent by the killed execution)'});
+ x.reconcile(); x.reconcile();
+ assert.equal(x.sent.length,2,'exactly one duplicate notification, documented in the README');
+ assert.equal(x.rows[0][33],'sent');
+});
+test('receiver v4: the website integration status is stored in AJ, sanitised',()=>{
+ const x=receiverV4();
+ x.post({...tdxLead(),integrationStatus:'outbox_unavailable:EROFS'});
+ x.post({...tdxLead('9a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'),integrationStatus:'=HYPERLINK("http://x")'});
+ assert.equal(x.rows[0][35],'outbox_unavailable:EROFS'); assert.equal(x.rows[1][35],'HYPERLINKhttp:x','no formula can be injected');
 });

@@ -9,7 +9,9 @@
 // New columns (add these headers to Sheet1 row 1 before deploying):
 //   Y Intake status | Z Delivery due | AA Main service | AB Target market | AC Marketing consent
 //   AD Fulfilment status | AE Delivered on | AF $99 audit order | AG Request ID (v4)
-//   AH Notification status (v4) | AI Form type (v4)
+//   AH Notification status (v4) | AI Form type (v4) | AJ Integration status (v4)
+// AJ records how the website handled HubSpot / Meta delivery for this lead: "queued" (durable outbox),
+// "none" (no provider applies) or "outbox_unavailable:<code>" (storage failed: reconcile, see README).
 // Notification outbox: every new row is written with AH "pending". After the row is stored the operator
 // notification is attempted and AH becomes "sent", "not_applicable", "quota_limited" or "failed xN".
 // reconcileNotifications() (15-minute time trigger, installed by installNotificationReconciler) retries
@@ -25,6 +27,7 @@ const REQUEST_ID_SCAN_ROWS = 5000;       // recent rows checked when the cache m
 const REQUEST_ID_CACHE_SECONDS = 21600;  // CacheService maximum (6 h)
 const NOTIFY_STATUS_COLUMN = 34;         // AH
 const FORM_TYPE_COLUMN = 35;             // AI
+const INTEGRATION_STATUS_COLUMN = 36;    // AJ: website provider-delivery status (queued / none / outbox_unavailable:<code>)
 const MAX_NOTIFY_ATTEMPTS = 5;
 const NOTIFY_DAILY_CAP = 50;
 const NOTIFIED_IDS_KEPT = 1000;
@@ -57,6 +60,21 @@ function recordNotified_(state, id) {
   state.ids.push(id);
   if (state.ids.length > NOTIFIED_IDS_KEPT) state.ids = state.ids.slice(-NOTIFIED_IDS_KEPT);
   PropertiesService.getScriptProperties().setProperty("TDX_NOTIFICATION_OUTBOX_STATE", JSON.stringify(state));
+}
+
+// Called only after MailApp.sendEmail returned. The email has gone out, so a failure to record it must not
+// turn into "failed" (which the reconciler would retry and so send a second email): it is reported as
+// "sent_unrecorded" and the row is marked sent. Residual window: if Apps Script terminates the execution
+// between sendEmail returning and this write (hard timeout or quota kill), neither the id nor the row status
+// is recorded, the row stays "pending" and the reconciler sends ONE further email. See README.
+function recordAfterSend_(state, id) {
+  try {
+    recordNotified_(state, id);
+    return "sent";
+  } catch (recordError) {
+    console.error("Notification sent but not recorded; row is marked sent to prevent a resend. Reference: " + id);
+    return "sent_unrecorded";
+  }
 }
 
 function validRequestId_(id) {
@@ -137,7 +155,8 @@ function doPost(e) {
       answers.marketingConsent || "", isSnapshot ? (intake === "accepted" ? "new" : intake) : "", "", "",
       requestId,                                    // AG Request ID (v4)
       "pending",                                    // AH Notification status (v4)
-      String(body.formType || "")                   // AI Form type (v4)
+      String(body.formType || ""),                  // AI Form type (v4)
+      String(body.integrationStatus || "").replace(/[^A-Za-z0-9_:-]/g, "").slice(0, 60) // AJ Integration status (v4)
     ];
     sheet.appendRow(row);
     const rowIndex = sheet.getLastRow();           // read under the lock: this request's row
@@ -211,8 +230,7 @@ function notifyAiVisibilityLead_(body) {
       body: lines.join('\n'),
       name: 'TDX Lead Notifications'
     });
-    recordNotified_(state, body.requestId);
-    return 'sent';
+    return recordAfterSend_(state, body.requestId);
   } catch (error) {
     // A notification failure must not turn a stored lead into a false failure/retry.
     console.error('TDX notification failed; inspect receiver execution. Reference: ' + body.requestId);
@@ -266,8 +284,7 @@ function notifyTdxEnquiry_(body) {
       body: lines.join("\n"),
       name: "TDX Lead Notifications"
     });
-    recordNotified_(state, body.requestId);
-    return "sent";
+    return recordAfterSend_(state, body.requestId);
   } catch (error) {
     console.error("TDX enquiry notification failed; inspect receiver execution. Reference: " + body.requestId);
     return "failed";
@@ -286,7 +303,7 @@ function notifyBody_(body) {
 
 // AH value after an attempt. "duplicate" means this request id was already notified: treat as sent.
 function outboxStatus_(status, previousFailures) {
-  if (status === "sent" || status === "duplicate") return "sent";
+  if (status === "sent" || status === "duplicate" || status === "sent_unrecorded") return "sent";
   if (status === "not_applicable") return "not_applicable";
   if (status === "quota_limited" || status === "busy") return status; // not counted as a failure
   const n = previousFailures + 1;

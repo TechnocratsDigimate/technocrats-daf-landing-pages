@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { budgetsFor, validateEmail, validatePhone, normalisePhone, validateStepOne, buildLeadBody, newLeadEventId, JOURNEYS, eventIdFor, leadFingerprint, settleLead, isRetryable } from "../lib/site/enquiry.ts";
 import { deliverOnce, __simulateRestart } from "../lib/site/lead-ledger.ts";
-import { enqueueIntegrations, drainOutbox, outboxStatus, requeueDead, housekeeping, BACKOFF_MS, MAX_ATTEMPTS, __configureOutbox, __resetOutbox } from "../lib/site/lead-outbox.ts";
-import { resolveDeployEnv, destinations } from "../lib/site/deploy-env.ts";
+import { enqueueIntegrations, stageIntegrations, confirmIntegrations, activateOutbox, drainOutbox, outboxStatus, outboxHealth, requeueDead, housekeeping, OutboxUnavailable, BACKOFF_MS, MAX_ATTEMPTS, __configureOutbox, __resetOutbox } from "../lib/site/lead-outbox.ts";
+import { resolveDeployEnv, resolveDeployment, destinations } from "../lib/site/deploy-env.ts";
 import { trackingModeFor } from "../lib/site/tracking-mode.ts";
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -146,15 +146,37 @@ test("server ledger lets a failed delivery be retried", async () => {
 
 // ── Deployment environment and destinations ──
 const PROD_ENV = { LEAD_WEBHOOK_URL: "https://prod.example/receiver", META_CAPI_ACCESS_TOKEN: "prod-token", NOTIFICATION_EMAIL: "ops@example.com" };
+const H = (h) => ({ get: (n) => h[n.toLowerCase()] ?? null });
+const PREVIEW = "agreeable-blanchedalmond-ferret-42.hostingersite.com";
 
-test("deploy env: production only on the production hosts or when set explicitly", () => {
+test("deploy env: production only on a production Host header", () => {
   assert.equal(resolveDeployEnv("technocratsdigimate.com", {}), "production");
   assert.equal(resolveDeployEnv("www.technocratsdigimate.com:443", {}), "production");
-  assert.equal(resolveDeployEnv("agreeable-blanchedalmond-ferret-42.hostingersite.com", {}), "staging");
+  assert.equal(resolveDeployEnv(PREVIEW, {}), "staging");
   assert.equal(resolveDeployEnv("127.0.0.1:3100", {}), "staging");
-  assert.equal(resolveDeployEnv("", {}), "staging");
-  assert.equal(resolveDeployEnv("anything", { TDX_DEPLOY_ENV: "production" }), "production");
-  assert.equal(resolveDeployEnv("technocratsdigimate.com", { TDX_DEPLOY_ENV: "staging" }), "staging");
+  assert.equal(resolveDeployEnv("technocratsdigimate.com.evil.test", {}), "staging");
+  assert.equal(resolveDeployEnv("", {}), null, "missing Host is refused");
+});
+
+test("deploy env: an inherited TDX_DEPLOY_ENV=production never makes a non-production host production", () => {
+  assert.equal(resolveDeployEnv(PREVIEW, { TDX_DEPLOY_ENV: "production" }), null);
+  assert.deepEqual(resolveDeployment(H({ host: PREVIEW }), { ...PROD_ENV, TDX_DEPLOY_ENV: "production" }), { ok: false, reason: "explicit_env_conflict" });
+  assert.deepEqual(resolveDeployment(H({ host: "technocratsdigimate.com" }), { TDX_DEPLOY_ENV: "staging" }), { ok: false, reason: "explicit_env_conflict" });
+  assert.deepEqual(resolveDeployment(H({ host: "technocratsdigimate.com" }), { TDX_DEPLOY_ENV: "prod" }), { ok: false, reason: "explicit_env_invalid" });
+  assert.deepEqual(resolveDeployment(H({ host: "technocratsdigimate.com" }), { TDX_DEPLOY_ENV: "production" }), { ok: true, env: "production" });
+});
+
+test("deploy env: a forwarded host that disagrees with Host is refused (spoofing on the preview)", () => {
+  // Verified on the Hostinger preview: a client-sent X-Forwarded-Host reaches the app unchanged.
+  for (const h of [
+    { host: PREVIEW, "x-forwarded-host": "technocratsdigimate.com" },
+    { host: PREVIEW, "x-forwarded-host": `${PREVIEW}, technocratsdigimate.com` },
+    { host: PREVIEW, forwarded: 'for=1.2.3.4;host="www.technocratsdigimate.com"' },
+    { host: "technocratsdigimate.com", "x-forwarded-host": PREVIEW },
+  ]) assert.deepEqual(resolveDeployment(H(h), PROD_ENV), { ok: false, reason: "forwarded_host_mismatch" }, JSON.stringify(h));
+  // Consistent values (what Next.js itself sets) are accepted.
+  assert.deepEqual(resolveDeployment(H({ host: "technocratsdigimate.com", "x-forwarded-host": "technocratsdigimate.com" }), {}), { ok: true, env: "production" });
+  assert.deepEqual(resolveDeployment(H({ host: PREVIEW, "x-forwarded-host": PREVIEW }), {}), { ok: true, env: "staging" });
 });
 
 test("production keeps its existing HubSpot, pixel and receiver destinations", () => {
@@ -172,21 +194,41 @@ test("a preview that inherits production variables reaches no production destina
   assert.equal(d.notificationEmail, undefined); assert.equal(d.sheetUrl, undefined);
 });
 
-test("staging destinations come only from *_STAGING variables and cannot point at production", () => {
-  const env = {
-    LEAD_WEBHOOK_URL_STAGING: "https://script.google.com/macros/s/staging/exec",
-    HUBSPOT_STAGING_PORTAL_ID: "99999999", HUBSPOT_STAGING_FORM_GUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-    META_CAPI_STAGING_ACCESS_TOKEN: "t", META_CAPI_STAGING_PIXEL_ID: "111", META_CAPI_STAGING_TEST_EVENT_CODE: "TEST123",
-  };
-  const d = destinations("staging", env);
-  assert.equal(d.webhookUrl, env.LEAD_WEBHOOK_URL_STAGING);
-  assert.deepEqual(d.hubspot, { portalId: "99999999", formGuid: env.HUBSPOT_STAGING_FORM_GUID });
+const STAGING_ENV = {
+  LEAD_WEBHOOK_URL_STAGING: "https://script.google.com/macros/s/staging/exec",
+  HUBSPOT_STAGING_PORTAL_ID: "99999999", HUBSPOT_STAGING_FORM_GUID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  META_CAPI_STAGING_ACCESS_TOKEN: "t", META_CAPI_STAGING_PIXEL_ID: "111", META_CAPI_STAGING_TEST_EVENT_CODE: "TEST123",
+};
+
+test("staging destinations come only from *_STAGING variables", () => {
+  const d = destinations("staging", { ...PROD_ENV, ...STAGING_ENV });
+  assert.equal(d.webhookUrl, STAGING_ENV.LEAD_WEBHOOK_URL_STAGING);
+  assert.deepEqual(d.hubspot, { portalId: "99999999", formGuid: STAGING_ENV.HUBSPOT_STAGING_FORM_GUID });
   assert.deepEqual(d.capi, { pixelId: "111", token: "t", testEventCode: "TEST123" });
-  assert.equal(destinations("staging", { ...env, HUBSPOT_STAGING_PORTAL_ID: "246581458" }).hubspot, null, "production portal refused");
-  assert.equal(destinations("staging", { ...env, META_CAPI_STAGING_TEST_EVENT_CODE: "" }).capi, null, "staging CAPI needs a Test Events code");
+  assert.deepEqual(d.collisions, []);
+  assert.equal(destinations("staging", { ...STAGING_ENV, META_CAPI_STAGING_TEST_EVENT_CODE: "" }).capi, null, "staging CAPI needs a Test Events code");
 });
 
-// ── Durable delivery outbox ──
+test("staging destinations equal to their effective production equivalents are disabled", () => {
+  const all = { ...PROD_ENV, ...STAGING_ENV };
+  const cases = [
+    [{ LEAD_WEBHOOK_URL_STAGING: "https://PROD.example/receiver/" }, "webhookUrl", undefined],
+    [{ LEAD_GOOGLE_SHEET_URL: "https://sheet.example/x", LEAD_WEBHOOK_URL_STAGING: "https://sheet.example/x" }, "webhookUrl", undefined],
+    [{ HUBSPOT_STAGING_PORTAL_ID: "246581458" }, "hubspot", null],                       // built-in production portal
+    [{ HUBSPOT_PORTAL_ID: "55555555", HUBSPOT_STAGING_PORTAL_ID: "55555555" }, "hubspot", null], // effective (env) portal
+    [{ HUBSPOT_STAGING_FORM_GUID: "92e3fb71-11c2-400b-bef9-0f5b26e4637c" }, "hubspot", null],
+    [{ META_CAPI_STAGING_PIXEL_ID: "357870675925394" }, "capi", null],                    // production dataset
+    [{ NEXT_PUBLIC_META_PIXEL_ID: "222", META_CAPI_STAGING_PIXEL_ID: "222" }, "capi", null],
+    [{ META_CAPI_STAGING_ACCESS_TOKEN: "prod-token" }, "capi", null],                    // production token
+  ];
+  for (const [over, key, want] of cases) {
+    const d = destinations("staging", { ...all, ...over });
+    assert.equal(d[key], want, JSON.stringify(over));
+    assert.equal(d.collisions.length, 1, JSON.stringify(over));
+  }
+});
+
+// ── Durable delivery outbox (in-process; real kill tests are in scripts/tests/lead-outbox-crash.test.mjs) ──
 function fakeProviders(script) {
   const calls = [];
   const fetchFn = async (url, init) => {
@@ -200,66 +242,86 @@ function fakeProviders(script) {
 let clock = 1_800_000_000_000;
 const HS_JOB = { provider: "hubspot", env: "staging", target: { portalId: "99999999", formGuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }, body: { fields: [{ name: "email", value: "qa@example.com" }] } };
 const CAPI_JOB = { provider: "capi", env: "staging", target: { pixelId: "111", testEventCode: "TEST123" }, body: { data: [{ event_name: "Lead", event_id: "tdx-qa-capi" }] } };
-function outboxSetup(script) {
+function outboxSetup(script, env = "staging") {
   __resetOutbox();
   clock = 1_800_000_000_000;
   const p = fakeProviders(script);
   __configureOutbox({ fetch: p.fetchFn, now: () => clock });
+  activateOutbox(env);
   return p;
 }
+const enqueue = (id, jobs) => enqueueIntegrations("staging", id, jobs);
+const stagingDir = (...p) => join(process.env.TDX_LEDGER_DIR, "staging", ...p);
 
-test("outbox: each lead id is claimed once, across restarts and repeated requests", async () => {
+test("outbox: each lead id is confirmed once, across restarts and repeated requests", async () => {
   const p = outboxSetup([]);
-  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), true);
-  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), false);
-  __simulateRestart(); // in-process state gone; the claim is on disk
-  assert.equal(enqueueIntegrations("tdx-qa-0101-outbox", [HS_JOB]), false);
-  assert.equal(enqueueIntegrations("bad id\n../x", [HS_JOB]), false, "unsafe ids refused");
-  await Promise.all([drainOutbox(), drainOutbox()]);
+  assert.equal(enqueue("tdx-qa-0101-outbox", [HS_JOB]), true);
+  assert.equal(enqueue("tdx-qa-0101-outbox", [HS_JOB]), false);
+  __simulateRestart();
+  __resetOutbox({ keepFiles: true }); __configureOutbox({ fetch: p.fetchFn, now: () => clock });
+  assert.equal(enqueue("tdx-qa-0101-outbox", [HS_JOB]), false);
+  assert.equal(enqueue("bad id\n../x", [HS_JOB]), false, "unsafe ids refused");
+  await Promise.all([drainOutbox("staging"), drainOutbox("staging")]);
   assert.equal(p.calls.length, 1, "one HubSpot request in total");
-  assert.equal(outboxStatus().pending, 0);
+  assert.equal(outboxStatus("staging").pending, 0);
+});
+
+test("outbox: environments are isolated by directory; a worker never drains the other environment", async () => {
+  const p = outboxSetup([]);
+  assert.equal(stageIntegrations("production", "tdx-qa-0109-outbox", [HS_JOB]), "refused", "job env must match the request env");
+  assert.equal(enqueue("tdx-qa-0109-outbox", [HS_JOB]), true);
+  assert.equal(readdirSync(stagingDir("jobs")).length, 1);
+  assert.equal(outboxStatus("production").pending, 0);
+  const prodRun = await drainOutbox("production");
+  assert.equal(prodRun.sent, 0); assert.equal(p.calls.length, 0, "a production drain does not touch staging jobs");
+  // A staging job planted in the production directory is refused as foreign.
+  const prodJobs = join(process.env.TDX_LEDGER_DIR, "production", "jobs");
+  mkdirSync(prodJobs, { recursive: true });
+  for (const f of readdirSync(stagingDir("jobs"))) writeFileSync(join(prodJobs, f), readFileSync(stagingDir("jobs", f)));
+  assert.equal((await drainOutbox("production")).foreign, 1);
+  assert.equal(p.calls.length, 0);
+  assert.equal((await drainOutbox("staging")).sent, 1);
 });
 
 test("outbox: a failed provider request is retried with backoff until it succeeds", async () => {
   const p = outboxSetup([503, "throw", 200]);
-  enqueueIntegrations("tdx-qa-0102-outbox", [HS_JOB]);
-  let r = await drainOutbox();
+  enqueue("tdx-qa-0102-outbox", [HS_JOB]);
+  let r = await drainOutbox("staging");
   assert.deepEqual([r.sent, r.retried], [0, 1]);
-  r = await drainOutbox();
+  r = await drainOutbox("staging");
   assert.equal(r.retried + r.sent, 0, "not due before backoff");
   clock += BACKOFF_MS[0];
-  r = await drainOutbox(); assert.equal(r.retried, 1, "network error / timeout is retried");
-  __simulateRestart(); // a restart between attempts keeps the job
+  r = await drainOutbox("staging"); assert.equal(r.retried, 1, "network error / timeout is retried");
   clock += BACKOFF_MS[1];
-  r = await drainOutbox(); assert.equal(r.sent, 1);
+  r = await drainOutbox("staging"); assert.equal(r.sent, 1);
   assert.equal(p.calls.length, 3);
-  assert.equal(outboxStatus().pending + outboxStatus().dead, 0);
+  assert.equal(outboxStatus("staging").pending + outboxStatus("staging").dead, 0);
 });
 
 test("outbox: permanent rejections and exhausted retries are kept for reconciliation, never dropped", async () => {
   outboxSetup([400]);
-  enqueueIntegrations("tdx-qa-0103-outbox", [HS_JOB]);
-  await drainOutbox();
-  let st = outboxStatus();
+  enqueue("tdx-qa-0103-outbox", [HS_JOB]);
+  await drainOutbox("staging");
+  let st = outboxStatus("staging");
   assert.equal(st.dead, 1); assert.equal(st.deadJobs[0].lastStatus, 400);
-  assert.equal(requeueDead("tdx-qa-0103-outbox", "hubspot"), true);
-  const r = await drainOutbox(); assert.equal(r.sent, 1, "operator re-queue delivers it");
+  assert.equal(requeueDead("production", "tdx-qa-0103-outbox", "hubspot"), false, "wrong environment");
+  assert.equal(requeueDead("staging", "tdx-qa-0103-outbox", "hubspot"), true);
+  const r = await drainOutbox("staging"); assert.equal(r.sent, 1, "operator re-queue delivers it");
 
   outboxSetup(Array(MAX_ATTEMPTS).fill(500));
-  enqueueIntegrations("tdx-qa-0104-outbox", [HS_JOB]);
-  for (let i = 0; i < MAX_ATTEMPTS; i++) { await drainOutbox(); clock += 25 * 3_600_000; }
-  st = outboxStatus();
+  enqueue("tdx-qa-0104-outbox", [HS_JOB]);
+  for (let i = 0; i < MAX_ATTEMPTS; i++) { await drainOutbox("staging"); clock += 25 * 3_600_000; }
+  st = outboxStatus("staging");
   assert.equal(st.dead, 1); assert.equal(st.deadJobs[0].attempts, MAX_ATTEMPTS);
 });
 
 test("outbox: CAPI uses the test event code and the token is never written to disk", async () => {
   process.env.META_CAPI_STAGING_ACCESS_TOKEN = "secret-staging-token";
   const p = outboxSetup([503, 200]);
-  enqueueIntegrations("tdx-qa-0105-outbox", [CAPI_JOB]);
-  await drainOutbox();
-  const dir = join(process.env.TDX_LEDGER_DIR, "jobs");
-  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, f), "utf8"), /secret-staging-token/);
-  clock += BACKOFF_MS[0]; await drainOutbox();
+  enqueue("tdx-qa-0105-outbox", [CAPI_JOB]);
+  await drainOutbox("staging");
+  for (const d of ["jobs", "claims"]) for (const f of readdirSync(stagingDir(d))) assert.doesNotMatch(readFileSync(stagingDir(d, f), "utf8"), /secret-staging-token/);
+  clock += BACKOFF_MS[0]; await drainOutbox("staging");
   assert.equal(p.calls.length, 2);
   assert.match(p.calls[1].url, /graph\.facebook\.com\/v19\.0\/111\/events\?access_token=secret-staging-token/);
   assert.equal(p.calls[1].body.test_event_code, "TEST123");
@@ -267,15 +329,64 @@ test("outbox: CAPI uses the test event code and the token is never written to di
   delete process.env.META_CAPI_STAGING_ACCESS_TOKEN;
 });
 
-test("outbox: personal data in undelivered jobs is removed after the retention period", async () => {
+test("outbox: personal data in undelivered jobs and unconfirmed intents is removed after retention", async () => {
   outboxSetup([400]);
-  enqueueIntegrations("tdx-qa-0106-outbox", [HS_JOB]);
-  await drainOutbox();
+  enqueue("tdx-qa-0106-outbox", [HS_JOB]);
+  stageIntegrations("staging", "tdx-qa-0107-outbox", [HS_JOB]); // never confirmed
+  await drainOutbox("staging");
   clock += 8 * 24 * 3_600_000;
-  housekeeping();
-  const dir = join(process.env.TDX_LEDGER_DIR, "jobs");
-  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(join(dir, f), "utf8"), /qa@example\.com/);
-  assert.equal(enqueueIntegrations("tdx-qa-0106-outbox", [HS_JOB]), true, "expired claim no longer blocks");
+  housekeeping("staging");
+  for (const d of ["jobs", "held", "claims"]) for (const f of readdirSync(stagingDir(d))) assert.doesNotMatch(readFileSync(stagingDir(d, f), "utf8"), /qa@example\.com/);
+});
+
+// ── Degraded storage: the failure is reported, never silent ──
+const errno = (code) => Object.assign(new Error(code), { code });
+
+test("outbox: read-only or permission-denied storage throws OutboxUnavailable with the error code", () => {
+  for (const [op, code] of [["mkdir", "EROFS"], ["write", "EACCES"], ["link", "EPERM"]]) {
+    outboxSetup([]);
+    __configureOutbox({ fault: (o) => { if (o === op) throw errno(code); } });
+    assert.throws(() => stageIntegrations("staging", "tdx-qa-0201-outbox", [HS_JOB]), (e) => e instanceof OutboxUnavailable && e.code === code, `${op} ${code}`);
+    assert.deepEqual(outboxHealth("staging"), { ok: false, code });
+  }
+});
+
+test("outbox: a partial write (disk full) leaves no visible job; temp files are cleaned up", async () => {
+  const p = outboxSetup([]);
+  __configureOutbox({ fault: (o) => (o === "write" ? "partial" : undefined) });
+  assert.throws(() => stageIntegrations("staging", "tdx-qa-0202-outbox", [HS_JOB]), (e) => e.code === "ENOSPC");
+  __configureOutbox({ fault: () => {} });
+  assert.equal(readdirSync(stagingDir("held")).filter((f) => f.endsWith(".json")).length, 0);
+  assert.equal(readdirSync(stagingDir("held")).filter((f) => f.endsWith(".tmp")).length, 1, "only a temp file remains");
+  // The client retries once storage works again: the lead is staged and delivered.
+  assert.equal(enqueue("tdx-qa-0202-outbox", [HS_JOB]), true);
+  await drainOutbox("staging");
+  assert.equal(p.calls.length, 1);
+  // A corrupt (truncated) record is reported, not sent.
+  writeFileSync(stagingDir("jobs", "tdx-qa-0203-outbox~hubspot.json"), '{"v":1,"id":"tdx-qa-0203');
+  assert.equal(outboxStatus("staging").corrupt, 1);
+  await drainOutbox("staging");
+  assert.equal(p.calls.length, 1);
+  clock += 2 * 3_600_000;
+  utimesSync(stagingDir("held"), new Date(), new Date());
+  for (const f of readdirSync(stagingDir("held"))) utimesSync(stagingDir("held", f), new Date(clock - 2 * 3_600_000 - 1), new Date(clock - 2 * 3_600_000 - 1));
+  housekeeping("staging");
+  assert.equal(readdirSync(stagingDir("held")).filter((f) => f.endsWith(".tmp")).length, 0);
+});
+
+test("outbox: a confirmation that fails after the receiver stored the lead is listed as unconfirmed", async () => {
+  const p = outboxSetup([]);
+  assert.equal(stageIntegrations("staging", "tdx-qa-0204-outbox", [HS_JOB]), "staged");
+  __configureOutbox({ fault: (o, f) => { if (o === "link" && f.includes("claims")) throw errno("EACCES"); } });
+  assert.throws(() => confirmIntegrations("staging", "tdx-qa-0204-outbox"), (e) => e instanceof OutboxUnavailable && e.code === "EACCES");
+  __configureOutbox({ fault: () => {} });
+  clock += 11 * 60_000;
+  assert.deepEqual(outboxStatus("staging").unconfirmed.map((u) => u.id), ["tdx-qa-0204-outbox"]);
+  // Operator verifies the sheet row and confirms (same operation as scripts/ops/lead-outbox.mjs confirm).
+  assert.equal(confirmIntegrations("staging", "tdx-qa-0204-outbox"), true);
+  await drainOutbox("staging");
+  assert.equal(p.calls.length, 1);
+  assert.equal(outboxStatus("staging").unconfirmed.length, 0);
 });
 
 test("every calculator currency formats correctly and has valid slider ranges", () => {

@@ -80,15 +80,31 @@ stored the operator email is attempted and AH becomes `sent`, `not_applicable`, 
 `failed xN`. A notification problem never fails the request: the lead stays stored and acknowledged.
 
 `reconcileNotifications()` retries rows whose AH is `pending` (older than 2 minutes), `busy`, `quota_limited` or
-`failed xN`. After 5 failures AH becomes `dead x5`: follow those rows up by hand (filter column AH). Notified request
-ids are kept (last 1,000, across days) and checked before sending, so a retry after a lost status write never
-sends a second email. Run `installNotificationReconciler` once from the editor to create the 15-minute trigger.
+`failed xN`. After 5 failures AH becomes `dead x5`: follow those rows up by hand (filter column AH). Run
+`installNotificationReconciler` once from the editor to create the 15-minute trigger.
+
+**Duplicate-notification window (residual, accepted).** The email is sent first and its request id is recorded in
+the notified-id property (last 1,000, across days) afterwards. If that record fails but the execution survives,
+`recordAfterSend_` still marks AH `sent` and no retry sends again (test: "an email sent but not recorded … never resent").
+If the execution is killed between `MailApp.sendEmail` and the record (Apps Script timeout or platform
+termination), AH stays `pending`, the id is not recorded and the next reconciler run sends **exactly one more
+email** for that lead (test: "residual window — execution killed between send and any record"). Gmail cannot send and record atomically, so this window
+cannot be closed; operators may occasionally receive two alerts for one enquiry. A lead is never lost or sent to a
+prospect by this path: notifications go only to the operator inbox.
+
+**AJ "Integration status"** (Version 4) is what the website reports for its HubSpot/Meta delivery: `queued`
+(stored in the website outbox), `none` (no TDX integrations for that form) or `outbox_unavailable:<code>` (the
+website could not persist the provider jobs, for example `EROFS`, `EACCES` or `ENOSPC`). Rows with
+`outbox_unavailable:*` received one unretried delivery attempt only: check HubSpot and Meta Events Manager for
+the request id and re-enter anything missing (see PRODUCTION-CONTROLS, "Outbox recovery").
 
 Script properties (Project Settings → Script properties; never taken from a request):
 `RECEIVER_ENV=staging` prefixes every subject with `[STAGING]`; `NOTIFY_TO` overrides the operator inbox.
 
 Headers to add before deploying Version 4: `Request ID` (AG1), `Notification status` (AH1), `Form type` (AI1),
-plus the Version 3 headers Y1–AF1 if Version 3 was never deployed.
+`Integration status` (AJ1), plus the Version 3 headers Y1–AF1 if Version 3 was never deployed.
 
-Website side: a deployment that is not technocratsdigimate.com (or `TDX_DEPLOY_ENV=staging`) posts only to
-`LEAD_WEBHOOK_URL_STAGING`; it never uses the production receiver. See `lib/site/deploy-env.ts`.
+Website side: production is decided by the request's Host header alone (technocratsdigimate.com or
+www.technocratsdigimate.com). Every other host posts only to `LEAD_WEBHOOK_URL_STAGING` and never uses the
+production receiver; `TDX_DEPLOY_ENV`, when set, must agree with the host or the request is refused. See
+`lib/site/deploy-env.ts`.
