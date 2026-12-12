@@ -2,13 +2,17 @@ name: Guarded automatic blog publisher
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Offline fixture validation only"
         type: boolean
         default: true
+      publication_candidate:
+        description: "Reviewed candidate JSON for the existing publication gates"
+        type: string
+        required: false
 
 concurrency:
   group: guarded-auto-blog
@@ -28,11 +32,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: PYTHONPATH=scripts python -m unittest discover -s scripts/tests -p test_blog_pipeline.py
+      - run: PYTHONPATH=scripts python -m unittest discover -s scripts/tests
       - run: python scripts/blog_pipeline.py --fixture --dry-run --offline --now 2099-01-01T00:00:00Z
 
+  scheduled-drafts:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.AUTO_BLOG_LOCAL_DRAFTS_ENABLED == 'true'
+    runs-on: [self-hosted, tdx-content-local]
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTO_BLOG_PROVIDER: local-openai
+      AUTO_BLOG_MODEL: ${{ vars.AUTO_BLOG_LOCAL_MODEL }}
+      AUTO_BLOG_LOCAL_API_KEY: ${{ secrets.AUTO_BLOG_LOCAL_API_KEY }}
+      DRAFT_DIR: ${{ vars.AUTO_BLOG_DRAFT_DIR }}
+      BRIEF_QUEUE: ${{ vars.AUTO_BLOG_BRIEF_QUEUE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate four draft lanes without publishing
+        run: |
+          test -n "$DRAFT_DIR" && test "${DRAFT_DIR#/}" != "$DRAFT_DIR"
+          mkdir -p .automation
+          gh pr list --state open --limit 1000 --json title,headRefName,body,isDraft > .automation/pending-prs.json
+          python3 scripts/blog_drafts.py --output "$DRAFT_DIR" --pending-prs .automation/pending-prs.json \
+            --briefs "${BRIEF_QUEUE:-config/blog-benchmark-briefs.json}"
+
   generate-validate-publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || !inputs.dry_run)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.dry_run && inputs.publication_candidate != '' && vars.AUTO_BLOG_PUBLICATION_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -59,30 +86,31 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Install topic and generation dependencies
-        run: pip install -r scripts/requirements.txt
-
       - name: Collect pending automation topics
         run: |
           mkdir -p .automation
           gh pr list --state open --limit 1000 --json title,headRefName,body,isDraft > .automation/pending-prs.json
 
-      - name: Discover topic and generate structured candidate
+      - name: Load reviewed candidate and guard against a pending automatic PR
         id: generate
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CANDIDATE_JSON: ${{ inputs.publication_candidate }}
         run: |
-          set +e
-          python scripts/auto-blog.py \
-            --output .automation/candidate.json \
-            --pending-prs .automation/pending-prs.json
-          code=$?
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" -eq 4 ]; then
-            cat .automation/candidate.json >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          exit "$code"
+          python - <<'PYCODE'
+          import json
+          import os
+          from pathlib import Path
+          prs = json.loads(Path(".automation/pending-prs.json").read_text())
+          if any(p["headRefName"].startswith("automation/blog-") and not p["isDraft"] for p in prs):
+              print("Publication skip: an automatic article PR is already pending.")
+              code = 4
+          else:
+              candidate = json.loads(os.environ["CANDIDATE_JSON"])
+              Path(".automation/candidate.json").write_text(json.dumps(candidate), encoding="utf-8")
+              code = 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"exit_code={code}", file=output)
+          PYCODE
 
       - name: Validate candidate, sources, claims and originality
         if: steps.generate.outputs.exit_code == '0'
@@ -146,7 +174,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Automatically merge only a fully validated automatic article
-        if: steps.validate.outputs.mode == 'automatic'
+        if: steps.validate.outputs.mode == 'automatic' && vars.AUTO_BLOG_AUTO_MERGE_ENABLED == 'true'
         run: gh pr merge "${{ steps.pr.outputs.url }}" --auto --squash --delete-branch
 
       - name: Preserve manual-review article as an unmerged draft

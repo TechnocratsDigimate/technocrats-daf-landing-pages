@@ -32,10 +32,7 @@ try:
 except ImportError:
     TrendReq = None
 
-try:
-    import anthropic
-except ImportError:
-    anthropic = None
+from blog_provider import LocalChatProvider, ProviderError
 
 
 KEYWORDS = [
@@ -207,23 +204,8 @@ Sources need id, title, publisher and url. Use at least two official sources.
 """
 
 
-def generate_candidate(topic: dict[str, str], api_key: str) -> dict[str, object]:
-    if anthropic is None:
-        raise RuntimeError("anthropic package is not installed")
-    client = anthropic.Anthropic(api_key=api_key)
-    response = client.messages.create(
-        model=os.environ.get("AUTO_BLOG_MODEL", "claude-sonnet-4-6"),
-        max_tokens=5000,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": generation_prompt(topic)}],
-    )
-    if response.stop_reason != "end_turn":
-        raise ValueError("Model response ended before a complete article was returned")
-    raw = "\n".join(block.text for block in response.content if block.type == "text").strip()
-    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", raw, re.DOTALL | re.IGNORECASE)
-    article = json.loads(fenced.group(1) if fenced else raw)
-    if not isinstance(article, dict):
-        raise ValueError("Expected one JSON article object")
+def generate_candidate(topic: dict[str, str], provider, attempts) -> dict[str, object]:
+    article = provider.generate(SYSTEM_PROMPT, generation_prompt(topic), attempts)
     article["primaryQuery"] = topic["primaryQuery"]
     article["category"] = topic["category"]
     return article
@@ -271,23 +253,14 @@ def main() -> int:
         print(json.dumps(topic, ensure_ascii=False, indent=2))
         return 0
 
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not api_key:
-        raise SystemExit("ANTHROPIC_API_KEY is required for generation")
+    attempts = []
     try:
-        article = generate_candidate(topic, api_key)
-    except Exception as error:
-        status = getattr(error, "status_code", None)
-        if status == 400 and "credit balance" in str(error).lower():
-            message = "Anthropic rejected generation because the API credit balance is too low."
-        elif status in (401, 403):
-            message = "Anthropic rejected the configured API credential or model access."
-        elif isinstance(error, ValueError):
-            message = "Anthropic returned incomplete or invalid structured output."
-        else:
-            message = f"Generation failed ({type(error).__name__}, HTTP status: {status})."
-        print(message, file=sys.stderr)
+        article = generate_candidate(topic, LocalChatProvider(), attempts)
+    except ProviderError as error:
+        print(str(error), file=sys.stderr)
         return 1
+    finally:
+        write_json(args.output.with_suffix(".generation.json"), {"attempts": attempts})
     article["topicDiscovery"] = {
         "source": topic["source"],
         "query": topic["primaryQuery"],
