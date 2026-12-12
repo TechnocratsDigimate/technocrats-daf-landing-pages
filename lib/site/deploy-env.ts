@@ -71,6 +71,8 @@ export type CapiTarget = { pixelId: string; token: string; testEventCode?: strin
 export type Destinations = {
   env: DeployEnv;
   webhookUrl?: string;
+  /** Server-only HMAC key for signing receiver requests (lib/site/receiver-auth.ts). Never sent to the browser. */
+  receiverSecret?: string;
   hubspot: HubSpotTarget | null;
   capi: CapiTarget | null;
   notificationEmail?: string;
@@ -78,6 +80,13 @@ export type Destinations = {
   /** Staging destinations disabled because they equal a production destination (variable names only). */
   collisions: string[];
 };
+
+// A receiver signing key (lib/site/receiver-auth.ts): 32–512 characters, else treated as not configured.
+// Same rule as usableSecret() there; kept local because lib/site modules share only types at runtime.
+function signingSecret(v: string | undefined) {
+  const s = (v || "").trim();
+  return s.length >= 32 && s.length <= 512 ? s : undefined;
+}
 
 function clean(v: string | undefined) {
   const s = (v || "").trim();
@@ -102,6 +111,7 @@ function production(env: Env): Destinations {
   return {
     env: "production",
     webhookUrl: clean(env.LEAD_WEBHOOK_URL),
+    receiverSecret: signingSecret(env.LEAD_WEBHOOK_SECRET),
     hubspot: ID.test(portalId) && ID.test(formGuid) ? { portalId, formGuid } : null,
     capi: token ? { pixelId: clean(env.NEXT_PUBLIC_META_PIXEL_ID) ?? PROD_PIXEL, token, ...(testEventCode ? { testEventCode } : {}) } : null,
     notificationEmail: clean(env.NOTIFICATION_EMAIL),
@@ -124,6 +134,11 @@ export function destinations(deployEnv: DeployEnv, env: Env = process.env): Dest
   let webhookUrl = clean(env.LEAD_WEBHOOK_URL_STAGING);
   if (webhookUrl && prodWebhooks.has(normUrl(webhookUrl))) { collisions.push("LEAD_WEBHOOK_URL_STAGING"); webhookUrl = undefined; }
 
+  // Staging signs with its own key. A key equal to the production key is refused, so a staging signature can
+  // never be valid for the production receiver.
+  let receiverSecret = signingSecret(env.LEAD_WEBHOOK_SECRET_STAGING);
+  if (receiverSecret && prod.receiverSecret && receiverSecret === prod.receiverSecret) { collisions.push("LEAD_WEBHOOK_SECRET_STAGING"); receiverSecret = undefined; }
+
   const portalId = clean(env.HUBSPOT_STAGING_PORTAL_ID);
   const formGuid = clean(env.HUBSPOT_STAGING_FORM_GUID);
   let hubspot: HubSpotTarget | null = portalId && formGuid && ID.test(portalId) && ID.test(formGuid) ? { portalId, formGuid } : null;
@@ -137,7 +152,7 @@ export function destinations(deployEnv: DeployEnv, env: Env = process.env): Dest
   if (capi && (prodPixels.has(capi.pixelId) || (prod.capi !== null && prod.capi.token === capi.token))) { collisions.push("META_CAPI_STAGING_PIXEL_ID/ACCESS_TOKEN"); capi = null; }
 
   if (collisions.length) console.error("[deploy-env] staging destination equals a production destination; disabled", { collisions });
-  return { env: "staging", webhookUrl, hubspot, capi, notificationEmail: undefined, sheetUrl: undefined, collisions };
+  return { env: "staging", webhookUrl, receiverSecret, hubspot, capi, notificationEmail: undefined, sheetUrl: undefined, collisions };
 }
 
 /** Sanitised Host header for diagnostics. */

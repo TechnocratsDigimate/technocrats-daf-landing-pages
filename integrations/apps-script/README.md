@@ -134,3 +134,42 @@ Website side: production is decided by the request's Host header alone (technocr
 www.technocratsdigimate.com). Every other host posts only to `LEAD_WEBHOOK_URL_STAGING` and never uses the
 production receiver; `TDX_DEPLOY_ENV`, when set, must agree with the host or the request is refused. See
 `lib/site/deploy-env.ts`.
+
+### Version 4 request authentication (HMAC-SHA256)
+
+Every website request to receiver v4 is signed with a per-environment key. Apps Script web apps cannot read
+request headers, so the proof is in the JSON body (`lib/site/receiver-auth.ts`):
+
+```
+{ ...payload (legacy copy, ignored by v4), "tdxAuth": { "v": 1, "ts": <unix s>, "nonce": "<uuid>",
+  "payload": "<exact JSON string>", "sig": hex HMAC-SHA256(key, "tdx-receiver-v1\n" + env + "\n" + ts + "\n" + nonce + "\n" + payload) } }
+```
+
+The receiver checks, before it opens the lock or writes anything:
+1. **Authenticity.** `sig` matches, using the receiver's own key and its own `RECEIVER_ENV`. A staging signature is never valid in production.
+2. **Integrity.** Only the signed `payload` string is processed; changing any byte fails the signature.
+3. **Freshness.** `ts` is within ±300 s.
+4. **Replay.** The `nonce` was not seen before; nonces are kept 15 minutes. This check runs under the script lock.
+
+A legitimate retry is re-signed with a new `ts` and `nonce`, and is then de-duplicated by its request id (AG) as before.
+Any failure answers `{success:false, error:"unauthorized"}`. The reason code is logged without request content:
+`missing`, `malformed`, `expired`, `bad_signature`, `bad_payload` or `replay`.
+
+| Where | Name | Value |
+|---|---|---|
+| Staging Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | staging key (≥32 chars; `openssl rand -hex 32`) |
+| Staging Apps Script → Script properties | `RECEIVER_AUTH_MODE` | unset or `enforce` |
+| Hostinger (website) | `LEAD_WEBHOOK_SECRET_STAGING` | the same staging key |
+| Production CRM Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | a **different** production key |
+| Production CRM Apps Script → Script properties | `RECEIVER_AUTH_MODE` | `compat` during cutover, then `enforce` |
+| Hostinger (website) | `LEAD_WEBHOOK_SECRET` | the same production key |
+
+`RECEIVER_AUTH_MODE` values:
+- `enforce` (the default when unset): only signed requests are accepted.
+- `compat`: signed requests must still verify. Unsigned legacy callers are accepted so production keeps storing leads during cutover, but an unsigned request is never QA: its `qaClass` is discarded. Each one is logged as `Unsigned legacy request accepted (compat mode): <kind>`, which lists the callers still to migrate.
+- Any other value, or a missing or short key, refuses every request (`receiver_not_configured`).
+
+The website signs only when its key is set (32–512 characters). A staging key equal to the production key is refused.
+Keys never go in the repository, browser code, logs or chat. `checkReceiverConfig()` reports `authMode` and
+`signingSecretSet: true`, never the key. Tests: `scripts/tests/lead-notifications.test.mjs` ("auth: …") and
+`scripts/test-tdx-site.mjs` ("receiver body …", "signing secrets are per environment").

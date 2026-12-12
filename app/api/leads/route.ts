@@ -8,6 +8,7 @@ import {
   type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
 } from "@/lib/site/lead-outbox";
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
+import { receiverBody } from "@/lib/site/receiver-auth";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -159,6 +160,7 @@ export async function POST(request: NextRequest) {
       body?.page === "ai-visibility-pilot") {
     return submitAiVisibilityLead(body, request, {
       webhookUrl: dest.webhookUrl,
+      signBody: (p: Record<string, unknown>) => receiverBody(p, { env: dest.env, secret: dest.receiverSecret }),
       notificationEmail: dest.notificationEmail,
       sheetUrl: dest.sheetUrl
     });
@@ -325,7 +327,7 @@ export async function POST(request: NextRequest) {
         webhookResponse = await fetch(dest.webhookUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(webhookPayload),
+          body: receiverBody(webhookPayload, { env: dest.env, secret: dest.receiverSecret }),
           cache: "no-store",
           signal: controller.signal,
         });
@@ -354,9 +356,17 @@ export async function POST(request: NextRequest) {
         duplicate?: boolean;
       } | null;
       const duplicate = acknowledgement?.duplicate === true;
+      // An explicit refusal (for example an unauthenticated or unconfigured receiver) is never reported to the
+      // visitor as success, for any funnel: the lead was not stored, so they must be able to retry.
+      if (acknowledgement?.ok === false || acknowledgement?.success === false) {
+        console.error("[/api/leads] Receiver refused the submission.", { niche: body.niche, page: body.page });
+        return result(
+          { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+          { status: 502 }
+        );
+      }
       if (isTdxEnquiry) {
-        if (acknowledgement?.ok === false || acknowledgement?.success === false ||
-            (acknowledgement?.ok !== true && acknowledgement?.success !== true)) {
+        if (acknowledgement?.ok !== true && acknowledgement?.success !== true) {
           return result(
             { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
             { status: 502 }

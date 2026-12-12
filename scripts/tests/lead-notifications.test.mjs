@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {createHmac, randomUUID} from 'node:crypto';
 const source=readFileSync(new URL('../../integrations/apps-script/lead-notifications.gs',import.meta.url),'utf8');
 function setup(options={}) {
  const sent=[], state={}; let released=0;
@@ -74,9 +75,18 @@ function mockTab(name, existing=[], header=V4_HEADER) {
    setValue:v=>{rows[r-2][c-1]=v;}}),
   appendRow:row=>{const copy=[...row];appended.push(copy);rows.push(copy);}};
 }
+// Independent implementation of the website signer (lib/site/receiver-auth.ts), used as the spec.
+const TEST_SECRET='t'.repeat(16)+'0123456789abcdef0123456789abcdef';
+function signed(payload,{secret=TEST_SECRET,env='production',ts=Math.floor(Date.now()/1000),nonce=randomUUID(),tamper}={}){
+ const raw=JSON.stringify(payload);
+ const sig=createHmac('sha256',secret).update(`tdx-receiver-v1\n${env}\n${ts}\n${nonce}\n${raw}`,'utf8').digest('hex');
+ const auth={v:1,ts,nonce,payload:raw,sig};
+ if(tamper)tamper(auth);
+ return {...payload,tdxAuth:auth};
+}
 function receiverV4(existing=[], opts={}) {
- const cache=new Map(), sent=[], triggers=[];
- const props={RECEIVER_ENV:'production',...(opts.props||{})};
+ const cache=new Map(), sent=[], triggers=[], logs=[];
+ const props={RECEIVER_ENV:'production',RECEIVER_HMAC_SECRET:TEST_SECRET,...(opts.props||{})};
  for (const k of Object.keys(props)) if (props[k]===undefined) delete props[k];
  const mail={fail:opts.mailFail||0, quota:opts.quota??100, propsFail:opts.propsFail||0};
  const tabs=opts.tabs||{Sheet1:mockTab('Sheet1',existing)};
@@ -84,17 +94,19 @@ function receiverV4(existing=[], opts={}) {
  const rows=sheet.rows, appended=sheet.appended;
  const book={getSheetByName:n=>tabs[n]||null};
  const opened=[];
- const ctx=vm.createContext({console:{log(){},error(){}},Date,JSON,String,Number,Array,
+ const ctx=vm.createContext({console:{log:m=>logs.push(m),error:m=>logs.push(m),warn:m=>logs.push(m)},Date,JSON,String,Number,Array,Math,Object,
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
-  CacheService:{getScriptCache:()=>({get:k=>opts.noCache?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
+  CacheService:{getScriptCache:()=>({get:k=>opts.noCache&&k.startsWith('rid:')?null:(cache.get(k)??null),put:(k,v)=>cache.set(k,v)})},
+  Utilities:{Charset:{UTF_8:'UTF-8'},computeHmacSha256Signature:(m,k)=>Array.from(createHmac('sha256',k).update(m,'utf8').digest()).map(b=>b>127?b-256:b)},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k],setProperty:(k,v)=>{if(mail.propsFail>0){mail.propsFail--;throw Error('Properties service unavailable');}props[k]=v;}})},
   MailApp:{getRemainingDailyQuota:()=>mail.quota,sendEmail:m=>{if(mail.fail>0){mail.fail--;throw Error('Service invoked too many times');}sent.push(m);}},
   ScriptApp:{getProjectTriggers:()=>triggers,deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),newTrigger:h=>({timeBased:()=>({everyMinutes:m=>({create:()=>triggers.push({h,m,getHandlerFunction:()=>h})})})})},
   SpreadsheetApp:{getActiveSpreadsheet:()=>opts.standalone?null:book,openById:id=>{opened.push(id);if(id!==opts.spreadsheetId)throw Error('not found');return book;}},
   ContentService:{MimeType:{JSON:'application/json'},createTextOutput:raw=>({raw,setMimeType(){return this;}})}});
  vm.runInContext(readFileSync(new URL('../../integrations/apps-script/receiver-v4.gs',import.meta.url),'utf8'),ctx);
- const post=p=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(p)}}).raw);
- return {post,appended,sent,rows,mail,props,triggers,tabs,opened,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler(),check:()=>JSON.parse(JSON.stringify(ctx.checkReceiverConfig()))};
+ const postRaw=p=>JSON.parse(ctx.doPost({postData:{contents:typeof p==='string'?p:JSON.stringify(p)}}).raw);
+ const post=p=>postRaw(signed(p,{env:props.RECEIVER_ENV}));
+ return {post,postRaw,logs,cache,appended,sent,rows,mail,props,triggers,tabs,opened,reconcile:()=>JSON.parse(JSON.stringify(ctx.reconcileNotifications())),install:()=>ctx.installNotificationReconciler(),check:()=>JSON.parse(JSON.stringify(ctx.checkReceiverConfig()))};
 }
 const tdxLead=(id='1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',utm={utm_source:'qa'})=>({qaClass:'verified',formType:'tdx_agency_enquiry',funnelType:'growth',consent:'contact_consent_accepted',requestId:id,name:'QA Test',email:'qa@example.com',utm,pagePath:'/agency-partners',answers:{name:'QA Test',email:'qa@example.com',businessName:'example.com',location:'Canada',businessType:'White-label performance marketing'}});
 test('receiver v4 stores a request id once: retries are acknowledged as duplicates with no second row or email',()=>{
@@ -286,4 +298,93 @@ test('receiver v4 staging: every submission is QA, with or without consent-gated
 test('receiver v4 production: a verified QA row keeps its [QA] label when the notification is retried by the reconciler',()=>{
  const x=receiverV4([],{mailFail:1}); x.post(tdxLead('7c9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
  assert.equal(x.sent.length,0); x.reconcile(); assert.equal(x.sent.length,1); assert.match(x.sent[0].subject,/^\[QA\] /);
+});
+
+// ── receiver v4 request authentication (HMAC-SHA256) ──
+import { receiverBody } from '../../lib/site/receiver-auth.ts';
+const unsignedLead=(id='6a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed')=>{const {qaClass,...l}=tdxLead(id,{utm_source:'meta'});void qaClass;return l;};
+const refused=(x,ack,reason)=>{assert.deepEqual(ack,{success:false,error:'unauthorized'});assert.equal(x.appended.length,0,'no row');assert.equal(x.sent.length,0,'no email');if(reason)assert.ok(x.logs.some(l=>String(l).endsWith(': '+reason)),`logged ${reason}`);};
+test('auth: the website signer output is accepted by the receiver (cross-implementation)',()=>{
+ const x=receiverV4(); const body=receiverBody(tdxLead(),{env:'production',secret:TEST_SECRET});
+ const ack=x.postRaw(body); assert.equal(ack.success,true); assert.equal(x.appended.length,1); assert.equal(x.appended[0][24],'qa','signed qaClass is honoured');
+});
+test('auth (enforce, the default): a missing signature is refused with no row and no email',()=>{
+ const x=receiverV4(); refused(x,x.postRaw(unsignedLead()),'missing');
+});
+test('auth: a request signed with the wrong secret is refused',()=>{
+ const x=receiverV4(); refused(x,x.postRaw(signed(unsignedLead(),{secret:'w'.repeat(48)})),'bad_signature');
+});
+test('auth: tampered payload, signature, timestamp or nonce are refused',()=>{
+ for (const tamper of [a=>{a.payload=a.payload.replace('Canada','India');},a=>{a.sig=a.sig.replace(/^./,c=>c==='0'?'1':'0');},a=>{a.ts=a.ts-1;},a=>{a.nonce=randomUUID();}]) {
+  const x=receiverV4(); refused(x,x.postRaw(signed(unsignedLead(),{tamper})),'bad_signature');
+ }
+});
+test('auth: only the signed payload is processed; top-level fields cannot change the stored lead or add qaClass',()=>{
+ const x=receiverV4(); const req=signed(unsignedLead()); req.email='attacker@example.com'; req.qaClass='verified'; req.name='Injected';
+ assert.equal(x.postRaw(req).success,true);
+ assert.equal(x.appended[0][2],'QA Test');assert.equal(x.appended[0][4],'qa@example.com');assert.equal(x.appended[0][24],'','not QA: the signed payload has no qaClass');
+ assert.doesNotMatch(x.sent[0].subject,/\[QA\]/);
+});
+test('auth: expired and future timestamps outside 300 s are refused; inside the window they are accepted',()=>{
+ const now=Math.floor(Date.now()/1000);
+ for (const ts of [now-301,now+301,now-86400]) { const x=receiverV4(); refused(x,x.postRaw(signed(unsignedLead(),{ts})),'expired'); }
+ const ok=receiverV4(); assert.equal(ok.postRaw(signed(unsignedLead(),{ts:now-290})).success,true);
+});
+test('auth: an exact replay is refused; a legitimate re-signed retry is an idempotent duplicate',()=>{
+ const x=receiverV4(); const req=signed(unsignedLead());
+ assert.equal(x.postRaw(req).success,true);
+ assert.deepEqual(x.postRaw(req),{success:false,error:'unauthorized'});assert.ok(x.logs.some(l=>String(l).endsWith(': replay')));
+ const retry=x.post(unsignedLead()); assert.equal(retry.success,true); assert.equal(retry.duplicate,true);
+ assert.equal(x.appended.length,1,'one row');assert.equal(x.sent.length,1,'one email');
+});
+test('auth: a replay of a request without a request id is refused by its nonce (no second row)',()=>{
+ const x=receiverV4(); const {requestId,...noId}=v3lead(); void requestId; const req=signed(noId);
+ assert.equal(x.postRaw(req).success,true); assert.equal(x.postRaw(req).success,false); assert.equal(x.appended.length,1);
+});
+test('auth: environments are separated: a staging-signed request is refused by production and the reverse',()=>{
+ const p=receiverV4(); refused(p,p.postRaw(signed(unsignedLead(),{env:'staging'})),'bad_signature');
+ const s=receiverV4([], {props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa-inbox@example.com',TARGET_SPREADSHEET_ID:'crm-id'},standalone:true,spreadsheetId:'crm-id',tabs:{Sheet1:mockTab('Sheet1'),QA_TEST:mockTab('QA_TEST')}});
+ const ack=s.postRaw(signed(unsignedLead(),{env:'production'})); assert.deepEqual(ack,{success:false,error:'unauthorized'}); assert.equal(s.tabs.QA_TEST.appended.length,0);
+ assert.equal(s.post(unsignedLead()).success,true); assert.equal(s.tabs.QA_TEST.appended.length,1); assert.equal(s.tabs.Sheet1.appended.length,0);
+});
+test('auth: malformed bodies and proofs are refused',()=>{
+ for (const raw of ['not json','[1,2]','null']) { const x=receiverV4(); refused(x,x.postRaw(raw),'malformed'); }
+ for (const tamper of [a=>{a.v=2;},a=>{delete a.sig;},a=>{a.sig=a.sig.toUpperCase();},a=>{a.payload={};},a=>{a.nonce='short';},a=>{a.ts='1e9';}]) {
+  const x=receiverV4(); refused(x,x.postRaw(signed(unsignedLead(),{tamper})),'malformed');
+ }
+ const x=receiverV4(); refused(x,x.postRaw({tdxAuth:null}),'malformed');
+ const arr=receiverV4(); const ts=Math.floor(Date.now()/1000), nonce=randomUUID(), raw='[1]';
+ const sig=createHmac('sha256',TEST_SECRET).update(`tdx-receiver-v1\nproduction\n${ts}\n${nonce}\n${raw}`).digest('hex');
+ refused(arr,arr.postRaw({tdxAuth:{v:1,ts,nonce,payload:raw,sig}}),'bad_payload');
+});
+test('auth: a missing or short secret, or an unknown mode, refuses every request (fail closed)',()=>{
+ for (const props of [{RECEIVER_HMAC_SECRET:undefined},{RECEIVER_HMAC_SECRET:'short-secret'},{RECEIVER_AUTH_MODE:'off'},{RECEIVER_AUTH_MODE:'Compat'}]) {
+  const x=receiverV4([], {props}); const ack=x.post(unsignedLead());
+  assert.deepEqual(ack,{success:false,error:'receiver_not_configured'}); assert.equal(x.appended.length,0); assert.equal(x.sent.length,0);
+ }
+});
+test('auth (compat): unsigned legacy callers are stored as genuine; their qaClass is discarded',()=>{
+ const x=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}});
+ const ack=x.postRaw({...tdxLead(),intakeStatus_:'qa'}); assert.equal(ack.success,true);
+ assert.equal(x.appended[0][24],'','unsigned qaClass "verified" is not trusted'); assert.doesNotMatch(x.sent[0].subject,/\[QA\]/);
+ assert.ok(x.logs.some(l=>/Unsigned legacy request accepted \(compat mode\): growth\/tdx_agency_enquiry$/.test(String(l))));
+ const purchase=x.postRaw({type:'purchase',slug:'course',name:'Buyer',email:'b@example.com'}); assert.equal(purchase.success,true);
+ assert.ok(x.logs.some(l=>/: purchase$/.test(String(l))));
+});
+test('auth (compat): a signed request must still verify; stripping the proof only downgrades to an untrusted lead',()=>{
+ const x=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}});
+ refused(x,x.postRaw(signed(tdxLead(),{secret:'w'.repeat(48)})),'bad_signature');
+ const now=Math.floor(Date.now()/1000); refused(x,x.postRaw(signed(tdxLead(),{ts:now-1000})),'expired');
+ const stripped=signed(tdxLead()); delete stripped.tdxAuth; assert.equal(x.postRaw(stripped).success,true); assert.equal(x.appended[0][24],'');
+});
+test('auth: logs never contain the secret, the signature or lead content',()=>{
+ const x=receiverV4(); x.postRaw(unsignedLead()); x.postRaw(signed(unsignedLead(),{secret:'w'.repeat(48)})); x.post(unsignedLead('7a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
+ const c=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}}); c.postRaw(unsignedLead('8a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
+ const all=[...x.logs,...c.logs].map(String).join('\n');
+ assert.doesNotMatch(all,new RegExp(TEST_SECRET)); assert.doesNotMatch(all,/qa@example\.com|QA Test|[0-9a-f]{64}/);
+});
+test('auth: checkReceiverConfig reports the mode without revealing the secret',()=>{
+ const x=receiverV4(); const r=x.check(); assert.equal(r.ok,true); assert.equal(r.authMode,'enforce'); assert.equal(r.signingSecretSet,true);
+ assert.doesNotMatch(JSON.stringify(r),new RegExp(TEST_SECRET));
+ assert.equal(receiverV4([], {props:{RECEIVER_HMAC_SECRET:undefined}}).check().ok,false);
 });

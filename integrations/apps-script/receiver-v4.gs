@@ -39,6 +39,25 @@ const NOTIFIED_IDS_KEPT = 1000;
 const RECONCILE_SCAN_ROWS = 500;
 const RECONCILE_MIN_AGE_MS = 2 * 60 * 1000;
 
+// ── Request authentication (HMAC-SHA256) ──
+// Apps Script cannot read request headers, so the website puts the proof in the body (lib/site/receiver-auth.ts):
+//   { ...legacy copy of the payload, tdxAuth: { v: 1, ts, nonce, payload: "<exact JSON string>", sig } }
+//   sig = hex HMAC-SHA256(RECEIVER_HMAC_SECRET, "tdx-receiver-v1\n" + RECEIVER_ENV + "\n" + ts + "\n" + nonce + "\n" + payload)
+// Only the signed payload string is processed; the top-level copy exists for receivers older than v4.
+// RECEIVER_ENV is part of the signed message and each environment has its own secret, so a staging signature
+// is never valid in production (and the reverse).
+// Script properties (owner-set; never logged, never returned):
+//   RECEIVER_HMAC_SECRET  = at least 32 characters (generate with: openssl rand -hex 32). Required.
+//   RECEIVER_AUTH_MODE    = "enforce" (default when unset): every request must be signed.
+//                           "compat": signed requests must still verify, but unsigned legacy callers are
+//                           accepted for the production cutover. An unsigned request is never QA: its qaClass
+//                           is discarded. Any other value refuses every request.
+// Refusals answer {success:false, error:"unauthorized"} without saying which check failed; the reason code
+// (missing, malformed, expired, bad_signature, bad_payload, replay) is logged without request content.
+const AUTH_WINDOW_SECONDS = 300;          // accepted clock difference, either direction
+const AUTH_NONCE_TTL_SECONDS = 900;       // nonces are remembered for longer than the window
+const AUTH_MODES = Object.freeze({ enforce: true, compat: true });
+
 // Owner-set script properties (Project Settings > Script properties), never taken from a request:
 //   RECEIVER_ENV          = exactly "production" or "staging" (required; no default). Staging prefixes subjects with [STAGING].
 //   NOTIFY_TO             = operator inbox. Required in staging; production falls back to the default below.
@@ -68,6 +87,58 @@ function receiverConfig_() {
     notifyTo: notifyTo || DEFAULT_NOTIFY_TO
   };
 }
+// Authentication settings, checked only for incoming requests (the reconciler does not need them).
+function authConfig_() {
+  const props = PropertiesService.getScriptProperties();
+  const rawMode = props.getProperty("RECEIVER_AUTH_MODE");
+  const mode = rawMode === null || rawMode === undefined || rawMode === "" ? "enforce" : String(rawMode);
+  if (!Object.prototype.hasOwnProperty.call(AUTH_MODES, mode)) throw configError_("RECEIVER_AUTH_MODE must be enforce or compat");
+  const secret = String(props.getProperty("RECEIVER_HMAC_SECRET") || "");
+  if (secret.trim().length < 32 || secret.length > 512) throw configError_("RECEIVER_HMAC_SECRET is missing or shorter than 32 characters");
+  return { mode: mode, secret: secret.trim() };
+}
+function hex_(bytes) {
+  return bytes.map(b => ((b + 256) % 256).toString(16).padStart(2, "0")).join("");
+}
+function sameHex_(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+// Returns {ok:true, body, nonce} with the payload to process, or {ok:false, reason}. Pure: no state is written.
+function authenticate_(outer, auth, env, nowMs) {
+  const proof = outer && Object.prototype.hasOwnProperty.call(outer, "tdxAuth") ? outer.tdxAuth : undefined;
+  if (proof === undefined) {
+    if (auth.mode !== "compat") return { ok: false, reason: "missing" };
+    const legacy = Object.assign({}, outer || {});
+    delete legacy.qaClass; delete legacy.intakeStatus_; delete legacy.deliveryDue_;   // never trusted unsigned
+    return { ok: true, body: legacy, nonce: "", signed: false };
+  }
+  if (!proof || typeof proof !== "object" || proof.v !== 1 || typeof proof.payload !== "string" ||
+      !/^\d{9,11}$/.test(String(proof.ts)) || !/^[A-Za-z0-9-]{16,64}$/.test(String(proof.nonce || "")) ||
+      !/^[0-9a-f]{64}$/.test(String(proof.sig || ""))) return { ok: false, reason: "malformed" };
+  const ts = Number(proof.ts);
+  if (Math.abs(nowMs / 1000 - ts) > AUTH_WINDOW_SECONDS) return { ok: false, reason: "expired" };
+  const message = "tdx-receiver-v1\n" + env + "\n" + ts + "\n" + proof.nonce + "\n" + proof.payload;
+  const expected = hex_(Utilities.computeHmacSha256Signature(message, auth.secret, Utilities.Charset.UTF_8));
+  if (!sameHex_(expected, proof.sig)) return { ok: false, reason: "bad_signature" };
+  let body;
+  try { body = JSON.parse(proof.payload); } catch (e) { return { ok: false, reason: "bad_payload" }; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, reason: "bad_payload" };
+  return { ok: true, body: body, nonce: String(proof.nonce), signed: true };
+}
+function refuse_(reason) {
+  console.warn("Receiver refused an unauthenticated request: " + reason);
+  return ContentService.createTextOutput(JSON.stringify({ success: false, error: "unauthorized" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+// Kind of an unsigned legacy request, for identifying remaining callers before "enforce" (no personal data).
+function legacyKind_(body) {
+  const k = [body.funnelType, body.type, body.event, body.formType].filter(Boolean).map(String).join("/");
+  return k.replace(/[^A-Za-z0-9_\/-]/g, "").slice(0, 80) || "unknown";
+}
+
 // The one tab this deployment may write to, after checking that it exists and carries the v4 headers.
 function targetSheet_() {
   const cfg = receiverConfig_();
@@ -97,7 +168,9 @@ function checkReceiverConfig() {
   try {
     const cfg = receiverConfig_();
     const sheet = targetSheet_();
+    const auth = authConfig_();
     const report = { ok: true, env: cfg.env, tab: cfg.tab, standalone: !!cfg.spreadsheetId, rows: sheet.getLastRow() - 1,
+      authMode: auth.mode, signingSecretSet: true,
       notifyTo: cfg.notifyTo.replace(/^(.).*(@.*)$/, "$1***$2") };
     console.log("Receiver configuration OK: " + JSON.stringify(report));
     return report;
@@ -158,7 +231,8 @@ function requestAlreadyStored_(sheet, requestId) {
 
 // QA classification never comes from UTM parameters or the email address: anyone can set those, and a
 // genuine enquiry must never be suppressed by them. Every staging request is QA. In production a lead is QA
-// only when the website's server marked it after verifying the operator's QA key (qaClass "verified").
+// only when the website's server marked it after verifying the operator's QA key (qaClass "verified"), and only
+// in a signed request: authenticate_ discards qaClass from unsigned requests.
 // A stored row keeps the classification in the intake column (Y) for later notification retries.
 function isQaLead_(body) {
   return receiverEnv_() === "staging" || String((body || {}).qaClass || "") === "verified";
@@ -195,7 +269,20 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ success: false, error: "receiver_not_configured" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
-    const body = e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : {};
+    let auth;
+    try { auth = authConfig_(); } catch (configFailure) {
+      console.error("Receiver refused the request (fail-closed): " + configFailure.message);
+      return ContentService.createTextOutput(JSON.stringify({ success: false, error: "receiver_not_configured" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    let outer;
+    try { outer = e && e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : {}; }
+    catch (parseError) { return refuse_("malformed"); }
+    if (!outer || typeof outer !== "object" || Array.isArray(outer)) return refuse_("malformed");
+    const verdict = authenticate_(outer, auth, receiverEnv_(), Date.now());
+    if (!verdict.ok) return refuse_(verdict.reason);
+    if (!verdict.signed) console.log("Unsigned legacy request accepted (compat mode): " + legacyKind_(verdict.body));
+    const body = verdict.body;
     const answers = body.answers || {};
     const utm = body.utm || {};
     const now = new Date();
@@ -204,6 +291,13 @@ function doPost(e) {
     // Serialise capacity check + append so two requests cannot both take the last slot.
     locked = lock.tryLock(10000);
     if (!locked) throw new Error("Receiver busy");
+    // Replay guard, under the lock so two copies of one request cannot both pass. A legitimate retry is
+    // re-signed with a new nonce and is then de-duplicated by its request id below.
+    if (verdict.nonce) {
+      const cache = CacheService.getScriptCache();
+      if (cache.get("nonce:" + verdict.nonce)) { lock.releaseLock(); locked = false; return refuse_("replay"); }
+      cache.put("nonce:" + verdict.nonce, "1", AUTH_NONCE_TTL_SECONDS);
+    }
     const requestId = validRequestId_(body.requestId) ? String(body.requestId) : "";
     if (requestId && requestAlreadyStored_(sheet, requestId)) {
       lock.releaseLock(); locked = false;

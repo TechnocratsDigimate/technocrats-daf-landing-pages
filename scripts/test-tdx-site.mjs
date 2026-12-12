@@ -432,3 +432,46 @@ test("QA class: staging is always QA; production only with the operator key matc
   assert.equal(qaClassFor("production", key, "not-a-hash"), "");
   assert.equal(qaClassFor("production", "qa", hash), "");
 });
+
+// ── receiver request signing (lib/site/receiver-auth.ts) ──
+import { receiverBody, receiverSignature, usableSecret } from "../lib/site/receiver-auth.ts";
+import { createHmac as hmac } from "node:crypto";
+const RSECRET = "s".repeat(40);
+test("receiver body is signed over env, ts, nonce and the exact payload string", () => {
+  const payload = { name: "A", requestId: "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", qaClass: "verified" };
+  const out = JSON.parse(receiverBody(payload, { env: "production", secret: RSECRET, now: 1_800_000_000_000, nonce: "n-1234567890abcdef" }));
+  assert.equal(out.tdxAuth.v, 1);
+  assert.equal(out.tdxAuth.ts, 1_800_000_000);
+  assert.equal(out.tdxAuth.payload, JSON.stringify(payload));
+  const expected = hmac("sha256", RSECRET).update(`tdx-receiver-v1\nproduction\n1800000000\nn-1234567890abcdef\n${JSON.stringify(payload)}`).digest("hex");
+  assert.equal(out.tdxAuth.sig, expected);
+  assert.equal(out.name, "A", "legacy top-level copy kept for receivers older than v4");
+  assert.notEqual(receiverSignature(RSECRET, "staging", 1_800_000_000, "n-1234567890abcdef", out.tdxAuth.payload), expected, "env is bound into the signature");
+  assert.doesNotMatch(JSON.stringify(out), new RegExp(RSECRET), "the secret never appears in the body");
+});
+test("receiver body: every send gets a fresh nonce; without a usable secret it is the unsigned legacy body", () => {
+  const a = JSON.parse(receiverBody({ x: 1 }, { env: "staging", secret: RSECRET }));
+  const b = JSON.parse(receiverBody({ x: 1 }, { env: "staging", secret: RSECRET }));
+  assert.notEqual(a.tdxAuth.nonce, b.tdxAuth.nonce);
+  assert.deepEqual(JSON.parse(receiverBody({ x: 1 }, { env: "production" })), { x: 1 });
+  assert.deepEqual(JSON.parse(receiverBody({ x: 1 }, { env: "production", secret: "too-short" })), { x: 1 });
+  assert.equal(usableSecret("  " + RSECRET + "  "), RSECRET);
+  assert.equal(usableSecret("x".repeat(31)), undefined);
+});
+test("receiver body never forwards a caller-supplied tdxAuth", () => {
+  const forged = { x: 1, tdxAuth: { v: 1, sig: "f".repeat(64) } };
+  assert.deepEqual(JSON.parse(receiverBody(forged, { env: "production" })), { x: 1 });
+  const signedOut = JSON.parse(receiverBody(forged, { env: "production", secret: RSECRET }));
+  assert.equal(JSON.parse(signedOut.tdxAuth.payload).tdxAuth, undefined);
+  assert.notEqual(signedOut.tdxAuth.sig, "f".repeat(64));
+});
+test("signing secrets are per environment: staging never uses or equals the production secret", () => {
+  const prodSecret = "p".repeat(40), stagingSecret = "q".repeat(40);
+  assert.equal(destinations("production", { LEAD_WEBHOOK_SECRET: prodSecret, LEAD_WEBHOOK_SECRET_STAGING: stagingSecret }).receiverSecret, prodSecret);
+  assert.equal(destinations("staging", { LEAD_WEBHOOK_SECRET: prodSecret, LEAD_WEBHOOK_SECRET_STAGING: stagingSecret }).receiverSecret, stagingSecret);
+  assert.equal(destinations("staging", { LEAD_WEBHOOK_SECRET: prodSecret }).receiverSecret, undefined, "no fallback to the production secret");
+  const same = destinations("staging", { LEAD_WEBHOOK_SECRET: prodSecret, LEAD_WEBHOOK_SECRET_STAGING: prodSecret });
+  assert.equal(same.receiverSecret, undefined);
+  assert.ok(same.collisions.includes("LEAD_WEBHOOK_SECRET_STAGING"));
+  assert.equal(destinations("production", { LEAD_WEBHOOK_SECRET_STAGING: stagingSecret }).receiverSecret, undefined);
+});
