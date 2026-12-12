@@ -150,8 +150,9 @@ The receiver checks, before it opens the lock or writes anything:
 2. **Integrity.** Only the signed `payload` string is processed; changing any byte fails the signature.
 3. **Freshness.** `ts` is within ±300 s.
 4. **Replay.** The `nonce` was not seen before; nonces are kept 15 minutes. This check runs under the script lock.
+5. **Durable replay protection.** A signed request with a request id is stored at most once (AG). One without a request id stores `n:<nonce>` in AG, and the same signed request is refused (`replay`) even if the nonce cache was evicted.
 
-A legitimate retry is re-signed with a new `ts` and `nonce`, and is then de-duplicated by its request id (AG) as before.
+A legitimate retry is re-signed with a new `ts` and `nonce`, and is then de-duplicated by its request id (AG) as before. The website now sends a request id for every funnel and for the course purchase log (`purchase-<payment id>`).
 Any failure answers `{success:false, error:"unauthorized"}`. The reason code is logged without request content:
 `missing`, `malformed`, `expired`, `bad_signature`, `bad_payload` or `replay`.
 
@@ -160,14 +161,16 @@ Any failure answers `{success:false, error:"unauthorized"}`. The reason code is 
 | Staging Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | staging key (≥32 chars; `openssl rand -hex 32`) |
 | Staging Apps Script → Script properties | `RECEIVER_AUTH_MODE` | unset or `enforce` |
 | Hostinger (website) | `LEAD_WEBHOOK_SECRET_STAGING` | the same staging key |
-| Production CRM Apps Script → Script properties | `RECEIVER_HMAC_SECRET` | a **different** production key |
-| Production CRM Apps Script → Script properties | `RECEIVER_AUTH_MODE` | `compat` during cutover, then `enforce` |
+| Production ingress (standalone project) → Script properties | `RECEIVER_HMAC_SECRET` | a **different** production key |
+| Production ingress → Script properties | `RECEIVER_ENV`, `TARGET_SPREADSHEET_ID` | `production`, the CRM spreadsheet id |
+| Production ingress → Script properties | `RECEIVER_AUTH_MODE` | unset or `enforce` |
 | Hostinger (website) | `LEAD_WEBHOOK_SECRET` | the same production key |
 
 `RECEIVER_AUTH_MODE` values:
-- `enforce` (the default when unset): only signed requests are accepted.
-- `compat`: signed requests must still verify. Unsigned legacy callers are accepted so production keeps storing leads during cutover, but an unsigned request is never QA: its `qaClass` is discarded. Each one is logged as `Unsigned legacy request accepted (compat mode): <kind>`, which lists the callers still to migrate.
-- Any other value, or a missing or short key, refuses every request (`receiver_not_configured`).
+- `enforce` (the default when unset): only signed requests are accepted. There is no unauthenticated mode.
+- Any other value (including the former `compat`), or a missing or short key, refuses every request (`receiver_not_configured`).
+
+Production runs this receiver as a **separate standalone ingress** writing to the existing CRM `Sheet1`. The CRM-bound project and its Version 2 deployment are not modified; see the private `PRODUCTION-AUTH-CLOSURE.md` for the cutover and the legacy deployment's disposition.
 
 The website signs only when its key is set (32–512 characters). A staging key equal to the production key is refused.
 Keys never go in the repository, browser code, logs or chat. `checkReceiverConfig()` reports `authMode` and

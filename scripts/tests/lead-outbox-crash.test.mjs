@@ -26,7 +26,9 @@ function run(sb, action, id, env = {}) {
 function calls(sb) {
   if (!existsSync(sb.log)) return { hubspot: 0, capi: 0 };
   const lines = readFileSync(sb.log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return { hubspot: lines.filter((l) => l.provider === "hubspot").length, capi: lines.filter((l) => l.provider === "capi").length };
+  const out = { hubspot: lines.filter((l) => l.provider === "hubspot").length, capi: lines.filter((l) => l.provider === "capi").length };
+  const receiver = lines.filter((l) => l.provider === "receiver").length;
+  return receiver ? { ...out, receiver } : out;
 }
 const ID = (n) => `tdx-qa-crash-${n}-0000`;
 
@@ -148,4 +150,44 @@ test("a production worker in another process never sends staging jobs", () => {
   `], { env: { ...process.env, TDX_LEDGER_DIR: sb.ledger }, encoding: "utf8" });
   assert.deepEqual(JSON.parse(r.stdout.trim()), { sent: 0, foreign: 1 }, r.stderr);
   assert.deepEqual(calls(sb), { hubspot: 0, capi: 0 });
+});
+
+// Purchase log (receiver provider): process restarts never lose or duplicate the queued delivery.
+const R = { JOBSET: "receiver" };
+test("receiver job: process killed after enqueue, before any send; a fresh process delivers it once", () => {
+  const sb = sandbox();
+  const id = "purchase-pay-crash1";
+  assert.equal(run(sb, "enqueue", id, { ...R, KILL_AT: "expand:marked" }).killed, true);
+  run(sb, "drain", id, R);
+  assert.deepEqual(calls(sb), { hubspot: 0, capi: 0, receiver: 1 });
+  run(sb, "drain", id, { ...R, NOW_OFFSET: String(25 * 3_600_000) });
+  assert.deepEqual(calls(sb), { hubspot: 0, capi: 0, receiver: 1 }, "nothing re-sent");
+});
+test("receiver job: killed after the receiver acked but before recording it; resent once after the lease (receiver dedupes by requestId)", () => {
+  const sb = sandbox();
+  const id = "purchase-pay-crash2";
+  run(sb, "enqueue", id, R);
+  assert.equal(run(sb, "drain", id, { ...R, KILL_AT: "drain:sent" }).killed, true);
+  run(sb, "drain", id, R);
+  assert.equal(calls(sb).receiver, 1, "lease still held by the dead process");
+  run(sb, "drain", id, { ...R, NOW_OFFSET: LEASE_PLUS });
+  assert.equal(calls(sb).receiver, 2, "at-least-once: the receiver stores one row for the repeated requestId");
+  run(sb, "drain", id, { ...R, NOW_OFFSET: String(25 * 3_600_000) });
+  assert.equal(calls(sb).receiver, 2);
+});
+test("receiver job: a refusal body (HTTP 200, success:false) is retried after restart, never recorded as delivered", () => {
+  const sb = sandbox();
+  const id = "purchase-pay-crash3";
+  run(sb, "enqueue", id, R);
+  run(sb, "drain", id, { ...R, RECEIVER_ACK: "false" });
+  run(sb, "drain", id, { ...R, NOW_OFFSET: "61000" });
+  assert.equal(calls(sb).receiver, 2);
+  run(sb, "drain", id, { ...R, NOW_OFFSET: String(25 * 3_600_000) });
+  assert.equal(calls(sb).receiver, 2, "delivered on the second attempt, then never again");
+});
+test("receiver jobs: concurrent workers in separate processes send each purchase once", async () => {
+  const sb = sandbox();
+  for (let n = 0; n < 5; n++) run(sb, "enqueue", `purchase-pay-conc${n}`, R);
+  await Promise.all(Array.from({ length: 4 }, () => spawnDrain(sb, "x", { ...R, PROVIDER_DELAY_MS: "150" })));
+  assert.deepEqual(calls(sb), { hubspot: 0, capi: 0, receiver: 5 });
 });

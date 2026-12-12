@@ -1,4 +1,5 @@
-// Durable delivery outbox for TDX enquiry integrations (HubSpot Forms, Meta CAPI).
+// Durable delivery outbox for lead integrations (HubSpot Forms, Meta CAPI) and for receiver deliveries
+// that must not depend on the request that produced them (the course purchase log, provider "receiver").
 //
 // Layout: <TDX_LEDGER_DIR or os tmpdir/tdx-lead-ledger>/<production|staging>/{held,claims,jobs}.
 // Each environment has its own directory. Every operation takes the environment of the request that
@@ -27,6 +28,12 @@
 // idempotency key: a resend after an ambiguous outcome (timeout, crash between a 2xx and recording it, or a
 // worker paused longer than LEASE_MS) can add a second submission to the same contact. Not exactly-once.
 //
+// Receiver jobs: the payload is stored unsigned; it is signed at every send attempt (fresh timestamp and
+// nonce) by the target registered with setReceiverTarget(), so no signing key or receiver URL is ever
+// written to disk. Success requires an explicit {success|ok: true} body, because Apps Script answers HTTP 200
+// even when it refuses. The payload carries a stable requestId, so the receiver stores one row however
+// often the job is re-sent.
+//
 // Storage: directories 0700, files 0600. HubSpot jobs hold name, phone, email and city until sent or
 // RETENTION_MS; then the body is removed. CAPI jobs hold hashed identifiers. No access token is stored.
 
@@ -35,7 +42,7 @@ import os from "node:os";
 import path from "node:path";
 import type { DeployEnv } from "./deploy-env";
 
-export type Provider = "hubspot" | "capi";
+export type Provider = "hubspot" | "capi" | "receiver";
 export type JobState = "pending" | "dead";
 export type Job = {
   v: 1;
@@ -161,7 +168,7 @@ function readJson<T>(file: string): T | null {
 }
 const readJob = (file: string): Job | null => {
   const j = readJson<Job>(file);
-  return j && j.v === 1 && SAFE_ID.test(j.id) && (j.provider === "hubspot" || j.provider === "capi") ? j : null;
+  return j && j.v === 1 && SAFE_ID.test(j.id) && (j.provider === "hubspot" || j.provider === "capi" || j.provider === "receiver") ? j : null;
 };
 const readIntent = (file: string): Intent | null => {
   const j = readJson<Intent>(file);
@@ -310,10 +317,44 @@ export function enqueueIntegrations(env: DeployEnv, id: string, jobs: NewJob[]):
 }
 
 // ─── delivery ─────────────────────────────────────────────────────────────────
+/** Where receiver jobs of one environment go, and how a payload is signed. Null: not configured. */
+export type ReceiverTarget = { url: string; body: (payload: Record<string, unknown>) => string };
+let receiverTarget: ((env: DeployEnv) => ReceiverTarget | null) | null = null;
+/** Registered by lib/site/receiver-delivery.ts (kept separate so this module has no runtime imports). */
+export function setReceiverTarget(fn: ((env: DeployEnv) => ReceiverTarget | null) | null) {
+  receiverTarget = fn;
+}
+
+async function sendToReceiver(job: Job & { body: Record<string, unknown> }): Promise<SendResult> {
+  // Not configured in this process or environment: retried with backoff, never dropped.
+  const target = receiverTarget?.(job.env) ?? null;
+  if (!target) return { ok: false, permanent: false, error: "receiver not configured" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await deps.fetch(target.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: target.body(job.body),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const ack = (await res.json().catch(() => null)) as { ok?: boolean; success?: boolean } | null;
+    if (res.ok && (ack?.success === true || ack?.ok === true)) return { ok: true, permanent: false, status: res.status };
+    // A refusal (for example a key mismatch during rotation) is fixable by configuration: keep retrying.
+    return { ok: false, permanent: false, status: res.status, error: res.ok ? "receiver refused" : `http ${res.status}` };
+  } catch (err) {
+    return { ok: false, permanent: false, error: err instanceof Error ? err.name : "network error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type SendResult = { ok: boolean; permanent: boolean; status?: number; error?: string };
 
 async function send(job: Job): Promise<SendResult> {
   if (!job.body) return { ok: false, permanent: true, error: "body purged" };
+  if (job.provider === "receiver") return sendToReceiver(job as Job & { body: Record<string, unknown> });
   let url: string;
   let body: Record<string, unknown> = job.body;
   if (job.provider === "hubspot") {

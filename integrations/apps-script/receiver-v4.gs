@@ -48,15 +48,16 @@ const RECONCILE_MIN_AGE_MS = 2 * 60 * 1000;
 // is never valid in production (and the reverse).
 // Script properties (owner-set; never logged, never returned):
 //   RECEIVER_HMAC_SECRET  = at least 32 characters (generate with: openssl rand -hex 32). Required.
-//   RECEIVER_AUTH_MODE    = "enforce" (default when unset): every request must be signed.
-//                           "compat": signed requests must still verify, but unsigned legacy callers are
-//                           accepted for the production cutover. An unsigned request is never QA: its qaClass
-//                           is discarded. Any other value refuses every request.
+//   RECEIVER_AUTH_MODE    = unset or "enforce": every request must be signed. There is no unauthenticated
+//                           mode; any other value refuses every request.
 // Refusals answer {success:false, error:"unauthorized"} without saying which check failed; the reason code
 // (missing, malformed, expired, bad_signature, bad_payload, replay) is logged without request content.
+// Replay protection is durable: a signed request with a request id is stored at most once (AG); one without
+// a request id stores "n:<nonce>" in AG, so the same signed request can never add a second row, even if the
+// nonce cache was evicted.
 const AUTH_WINDOW_SECONDS = 300;          // accepted clock difference, either direction
 const AUTH_NONCE_TTL_SECONDS = 900;       // nonces are remembered for longer than the window
-const AUTH_MODES = Object.freeze({ enforce: true, compat: true });
+const AUTH_MODES = Object.freeze({ enforce: true });
 
 // Owner-set script properties (Project Settings > Script properties), never taken from a request:
 //   RECEIVER_ENV          = exactly "production" or "staging" (required; no default). Staging prefixes subjects with [STAGING].
@@ -92,7 +93,7 @@ function authConfig_() {
   const props = PropertiesService.getScriptProperties();
   const rawMode = props.getProperty("RECEIVER_AUTH_MODE");
   const mode = rawMode === null || rawMode === undefined || rawMode === "" ? "enforce" : String(rawMode);
-  if (!Object.prototype.hasOwnProperty.call(AUTH_MODES, mode)) throw configError_("RECEIVER_AUTH_MODE must be enforce or compat");
+  if (!Object.prototype.hasOwnProperty.call(AUTH_MODES, mode)) throw configError_("RECEIVER_AUTH_MODE must be enforce or unset");
   const secret = String(props.getProperty("RECEIVER_HMAC_SECRET") || "");
   if (secret.trim().length < 32 || secret.length > 512) throw configError_("RECEIVER_HMAC_SECRET is missing or shorter than 32 characters");
   return { mode: mode, secret: secret.trim() };
@@ -109,12 +110,7 @@ function sameHex_(a, b) {
 // Returns {ok:true, body, nonce} with the payload to process, or {ok:false, reason}. Pure: no state is written.
 function authenticate_(outer, auth, env, nowMs) {
   const proof = outer && Object.prototype.hasOwnProperty.call(outer, "tdxAuth") ? outer.tdxAuth : undefined;
-  if (proof === undefined) {
-    if (auth.mode !== "compat") return { ok: false, reason: "missing" };
-    const legacy = Object.assign({}, outer || {});
-    delete legacy.qaClass; delete legacy.intakeStatus_; delete legacy.deliveryDue_;   // never trusted unsigned
-    return { ok: true, body: legacy, nonce: "", signed: false };
-  }
+  if (proof === undefined) return { ok: false, reason: "missing" };
   if (!proof || typeof proof !== "object" || proof.v !== 1 || typeof proof.payload !== "string" ||
       !/^\d{9,11}$/.test(String(proof.ts)) || !/^[A-Za-z0-9-]{16,64}$/.test(String(proof.nonce || "")) ||
       !/^[0-9a-f]{64}$/.test(String(proof.sig || ""))) return { ok: false, reason: "malformed" };
@@ -132,11 +128,6 @@ function refuse_(reason) {
   console.warn("Receiver refused an unauthenticated request: " + reason);
   return ContentService.createTextOutput(JSON.stringify({ success: false, error: "unauthorized" }))
     .setMimeType(ContentService.MimeType.JSON);
-}
-// Kind of an unsigned legacy request, for identifying remaining callers before "enforce" (no personal data).
-function legacyKind_(body) {
-  const k = [body.funnelType, body.type, body.event, body.formType].filter(Boolean).map(String).join("/");
-  return k.replace(/[^A-Za-z0-9_\/-]/g, "").slice(0, 80) || "unknown";
 }
 
 // The one tab this deployment may write to, after checking that it exists and carries the v4 headers.
@@ -232,7 +223,7 @@ function requestAlreadyStored_(sheet, requestId) {
 // QA classification never comes from UTM parameters or the email address: anyone can set those, and a
 // genuine enquiry must never be suppressed by them. Every staging request is QA. In production a lead is QA
 // only when the website's server marked it after verifying the operator's QA key (qaClass "verified"), and only
-// in a signed request: authenticate_ discards qaClass from unsigned requests.
+// in a signed request (unsigned requests are refused before this point).
 // A stored row keeps the classification in the intake column (Y) for later notification retries.
 function isQaLead_(body) {
   return receiverEnv_() === "staging" || String((body || {}).qaClass || "") === "verified";
@@ -281,7 +272,6 @@ function doPost(e) {
     if (!outer || typeof outer !== "object" || Array.isArray(outer)) return refuse_("malformed");
     const verdict = authenticate_(outer, auth, receiverEnv_(), Date.now());
     if (!verdict.ok) return refuse_(verdict.reason);
-    if (!verdict.signed) console.log("Unsigned legacy request accepted (compat mode): " + legacyKind_(verdict.body));
     const body = verdict.body;
     const answers = body.answers || {};
     const utm = body.utm || {};
@@ -304,6 +294,9 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({ success: true, duplicate: true, message: "Lead already stored" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
+    // Durable replay key for a signed request without a request id ("n:" cannot collide with a request id).
+    const replayKey = requestId ? "" : "n:" + verdict.nonce;
+    if (replayKey && requestAlreadyStored_(sheet, replayKey)) { lock.releaseLock(); locked = false; return refuse_("replay"); }
     const qa = isQaLead_(body);
     if (!isSnapshot && qa) intake = "qa";
     if (isSnapshot) {
@@ -320,14 +313,14 @@ function doPost(e) {
       "", "", "",                                   // V–X existing CRM columns, untouched
       intake, due, answers.service || "", answers.location || "",
       answers.marketingConsent || "", isSnapshot ? (intake === "accepted" ? "new" : intake) : "", "", "",
-      requestId,                                    // AG Request ID (v4)
+      requestId || replayKey,                       // AG Request ID (v4), or the durable replay key
       "pending",                                    // AH Notification status (v4)
       String(body.formType || ""),                  // AI Form type (v4)
       String(body.integrationStatus || "").replace(/[^A-Za-z0-9_:-]/g, "").slice(0, 60) // AJ Integration status (v4)
     ];
     sheet.appendRow(row);
     const rowIndex = sheet.getLastRow();           // read under the lock: this request's row
-    if (requestId) CacheService.getScriptCache().put("rid:" + requestId, "1", REQUEST_ID_CACHE_SECONDS);
+    CacheService.getScriptCache().put("rid:" + (requestId || replayKey), "1", REQUEST_ID_CACHE_SECONDS);
     lock.releaseLock(); locked = false;
     body.intakeStatus_ = intake; body.deliveryDue_ = due;
     // The lead is stored. A notification problem never fails the request; it stays in the outbox (AH).

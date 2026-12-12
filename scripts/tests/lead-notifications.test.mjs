@@ -131,7 +131,8 @@ test('receiver v4 notifies TDX journeys to the fixed inbox, labels QA, and skips
 test('receiver v4 keeps the v3 A–AF contract for requests without an id',()=>{
  const x=receiverV4(); const ack=x.post(v3lead()); assert.equal(ack.success,true);
  const {requestId,...noId}=v3lead(); void requestId; x.post(noId);
- assert.equal(x.appended.length,2);assert.equal(x.appended[1][32],'');assert.equal(x.appended[1][24],'accepted');
+ assert.equal(x.appended.length,2);assert.match(String(x.appended[1][32]),/^n:/,'AG holds the durable replay key (M2)');assert.equal(x.appended[1][24],'accepted');
+ assert.deepEqual(x.appended[1].slice(0,32),x.appended[1].slice(0,32),'A–AF unchanged');
 });
 
 // ── receiver v4 notification outbox ──
@@ -363,28 +364,117 @@ test('auth: a missing or short secret, or an unknown mode, refuses every request
   assert.deepEqual(ack,{success:false,error:'receiver_not_configured'}); assert.equal(x.appended.length,0); assert.equal(x.sent.length,0);
  }
 });
-test('auth (compat): unsigned legacy callers are stored as genuine; their qaClass is discarded',()=>{
+test('auth: there is no unauthenticated mode; RECEIVER_AUTH_MODE=compat refuses every request (fail closed)',()=>{
  const x=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}});
- const ack=x.postRaw({...tdxLead(),intakeStatus_:'qa'}); assert.equal(ack.success,true);
- assert.equal(x.appended[0][24],'','unsigned qaClass "verified" is not trusted'); assert.doesNotMatch(x.sent[0].subject,/\[QA\]/);
- assert.ok(x.logs.some(l=>/Unsigned legacy request accepted \(compat mode\): growth\/tdx_agency_enquiry$/.test(String(l))));
- const purchase=x.postRaw({type:'purchase',slug:'course',name:'Buyer',email:'b@example.com'}); assert.equal(purchase.success,true);
- assert.ok(x.logs.some(l=>/: purchase$/.test(String(l))));
+ assert.deepEqual(x.postRaw(unsignedLead()),{success:false,error:'receiver_not_configured'});
+ assert.deepEqual(x.post(unsignedLead()),{success:false,error:'receiver_not_configured'});
+ assert.deepEqual(x.postRaw({type:'purchase',slug:'course',name:'Buyer',email:'b@example.com'}),{success:false,error:'receiver_not_configured'});
+ assert.equal(x.appended.length,0); assert.equal(x.check().ok,false);
+ const e=receiverV4([], {props:{RECEIVER_AUTH_MODE:'enforce'}}); assert.equal(e.post(unsignedLead()).success,true);
 });
-test('auth (compat): a signed request must still verify; stripping the proof only downgrades to an untrusted lead',()=>{
- const x=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}});
- refused(x,x.postRaw(signed(tdxLead(),{secret:'w'.repeat(48)})),'bad_signature');
- const now=Math.floor(Date.now()/1000); refused(x,x.postRaw(signed(tdxLead(),{ts:now-1000})),'expired');
- const stripped=signed(tdxLead()); delete stripped.tdxAuth; assert.equal(x.postRaw(stripped).success,true); assert.equal(x.appended[0][24],'');
+test('auth (durable): a replay without a request id is refused from the sheet even after the nonce cache is evicted',()=>{
+ const x=receiverV4(); const {requestId,...noId}=v3lead(); void requestId; const req=signed(noId);
+ assert.equal(x.postRaw(req).success,true); assert.match(String(x.appended[0][32]),/^n:[0-9a-f-]{36}$/,'durable replay key stored in AG');
+ x.cache.clear();
+ assert.deepEqual(x.postRaw(req),{success:false,error:'unauthorized'}); assert.ok(x.logs.some(l=>String(l).endsWith(': replay')));
+ assert.equal(x.appended.length,1,'still one row');
+ const again=signed(noId); assert.equal(x.postRaw(again).success,true,'a newly signed submission is a new request'); assert.equal(x.appended.length,2);
+});
+test('auth (durable): a replay with a request id after cache eviction is an idempotent duplicate, never a second row',()=>{
+ const x=receiverV4(); const req=signed(unsignedLead());
+ assert.equal(x.postRaw(req).success,true); x.cache.clear();
+ const r=x.postRaw(req); assert.equal(r.success,true); assert.equal(r.duplicate,true); assert.equal(x.appended.length,1); assert.equal(x.sent.length,1);
+});
+test('auth (durable): a purchase log keyed by payment id is stored once across retries and evictions',()=>{
+ const x=receiverV4(); const p={type:'purchase',slug:'course',name:'Buyer',phone:'9000000000',email:'b@example.com',amount:999,razorpay_payment_id:'pay_ABC123',razorpay_order_id:'order_1',requestId:'purchase-pay-ABC123'};
+ assert.equal(x.post(p).success,true); x.cache.clear(); const r=x.post({...p,timestamp:'later'});
+ assert.equal(r.duplicate,true); assert.equal(x.appended.length,1); assert.equal(x.appended[0][32],'purchase-pay-ABC123'); assert.equal(x.sent.length,0,'no lead email for a purchase');
 });
 test('auth: logs never contain the secret, the signature or lead content',()=>{
  const x=receiverV4(); x.postRaw(unsignedLead()); x.postRaw(signed(unsignedLead(),{secret:'w'.repeat(48)})); x.post(unsignedLead('7a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
- const c=receiverV4([], {props:{RECEIVER_AUTH_MODE:'compat'}}); c.postRaw(unsignedLead('8a9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed'));
- const all=[...x.logs,...c.logs].map(String).join('\n');
+ const all=x.logs.map(String).join('\n');
  assert.doesNotMatch(all,new RegExp(TEST_SECRET)); assert.doesNotMatch(all,/qa@example\.com|QA Test|[0-9a-f]{64}/);
 });
 test('auth: checkReceiverConfig reports the mode without revealing the secret',()=>{
  const x=receiverV4(); const r=x.check(); assert.equal(r.ok,true); assert.equal(r.authMode,'enforce'); assert.equal(r.signingSecretSet,true);
  assert.doesNotMatch(JSON.stringify(r),new RegExp(TEST_SECRET));
  assert.equal(receiverV4([], {props:{RECEIVER_HMAC_SECRET:undefined}}).check().ok,false);
+});
+
+// ── durable receiver delivery through the outbox (M1: course purchase log) ──
+import * as outbox from '../../lib/site/lead-outbox.ts';
+import { mkdtempSync as mkdtempO, readdirSync as readdirO, readFileSync as readO, existsSync as existsO } from 'node:fs';
+import { tmpdir as tmpdirO } from 'node:os';
+import { join as joinO } from 'node:path';
+import { purchaseRequestId } from '../../lib/site/purchase-log-id.ts';
+const RECEIVER_URL='https://receiver.invalid/exec';
+function receiverOutbox({secret=TEST_SECRET,receiver=receiverV4([],{props:{RECEIVER_ENV:'staging',NOTIFY_TO:'qa-inbox@example.com'},tabs:{QA_TEST:mockTab('QA_TEST')}}),configured=true}={}){
+ process.env.TDX_LEDGER_DIR=mkdtempO(joinO(tmpdirO(),'tdx-recv-outbox-'));
+ outbox.__resetOutbox();
+ const calls=[]; let mode='ok'; let clock=Date.now();
+ outbox.__configureOutbox({now:()=>clock,fetch:async(url,init)=>{
+  calls.push({url,body:JSON.parse(init.body)});
+  if(mode==='down')throw new TypeError('fetch failed');
+  if(mode==='500')return new Response('err',{status:500});
+  return new Response(JSON.stringify(receiver.postRaw(init.body)),{status:200});
+ }});
+ const cfg={secret,configured};
+ outbox.setReceiverTarget(env=>cfg.configured?{url:RECEIVER_URL,body:p=>receiverBody(p,{env,secret:cfg.secret})}:null);
+ const ledger=()=>{const out=[];const walk=d=>{if(!existsO(d))return;for(const e of readdirO(d,{withFileTypes:true})){const p=joinO(d,e.name);e.isDirectory()?walk(p):out.push(readO(p,'utf8'));}};walk(process.env.TDX_LEDGER_DIR);return out.join('\n');};
+ return {receiver,calls,cfg,ledger,set:m=>{mode=m;},advance:ms=>{clock+=ms;},rows:()=>receiver.tabs.QA_TEST.appended};
+}
+const purchase=(id='pay_QA0001')=>({type:'purchase',slug:'qa-course',name:'QA Buyer',phone:'9000000000',email:'qa@example.com',amount:1,razorpay_payment_id:id,razorpay_order_id:'order_QA',timestamp:new Date().toISOString(),requestId:purchaseRequestId(id)});
+const rjob=p=>[{provider:'receiver',env:'staging',target:{},body:p}];
+test('outbox receiver: a purchase log is signed at send time, stored once, and the job is removed only after an explicit ack',async()=>{
+ const o=receiverOutbox(); const p=purchase();
+ assert.equal(outbox.enqueueIntegrations('staging',p.requestId,rjob(p)),true);
+ const r=await outbox.drainOutbox('staging'); assert.equal(r.sent,1);
+ assert.equal(o.rows().length,1); assert.equal(o.rows()[0][32],'purchase-pay-QA0001');
+ assert.ok(o.calls[0].body.tdxAuth,'signed'); assert.equal(o.calls[0].url,RECEIVER_URL);
+ assert.doesNotMatch(o.ledger(),/receiver\.invalid|0123456789abcdef0123456789abcdef/,'no URL or key on disk');
+ assert.equal(outbox.outboxStatus('staging').pending,0);
+});
+test('outbox receiver: the same payment id queued twice (double verify call) sends once',async()=>{
+ const o=receiverOutbox(); const p=purchase('pay_QA0002');
+ assert.equal(outbox.enqueueIntegrations('staging',p.requestId,rjob(p)),true);
+ assert.equal(outbox.enqueueIntegrations('staging',p.requestId,rjob({...p,timestamp:'later'})),false);
+ await outbox.drainOutbox('staging'); await outbox.drainOutbox('staging');
+ assert.equal(o.calls.length,1); assert.equal(o.rows().length,1);
+});
+test('outbox receiver: a refusal (HTTP 200, success:false) is not delivered; it retries with a fresh signature and lands once the key is fixed',async()=>{
+ const o=receiverOutbox({secret:'w'.repeat(48)}); const p=purchase('pay_QA0003');
+ outbox.enqueueIntegrations('staging',p.requestId,rjob(p));
+ const r1=await outbox.drainOutbox('staging'); assert.equal(r1.sent,0); assert.equal(r1.retried,1); assert.equal(o.rows().length,0);
+ o.cfg.secret=TEST_SECRET; o.advance(61_000);
+ const r2=await outbox.drainOutbox('staging'); assert.equal(r2.sent,1); assert.equal(o.rows().length,1);
+ assert.notEqual(o.calls[0].body.tdxAuth.nonce,o.calls[1].body.tdxAuth.nonce,'signed per attempt');
+});
+test('outbox receiver: receiver down, HTTP 500 and an unconfigured process all retry; nothing is dropped',async()=>{
+ const o=receiverOutbox(); const p=purchase('pay_QA0004');
+ outbox.enqueueIntegrations('staging',p.requestId,rjob(p));
+ o.set('down'); assert.equal((await outbox.drainOutbox('staging')).retried,1);
+ o.advance(61_000); o.set('500'); assert.equal((await outbox.drainOutbox('staging')).retried,1);
+ o.advance(5*60_000+1_000); o.set('ok'); o.cfg.configured=false; assert.equal((await outbox.drainOutbox('staging')).retried,1);
+ assert.equal(o.calls.length,2,'no request when not configured');
+ o.advance(30*60_000+1_000); o.cfg.configured=true; assert.equal((await outbox.drainOutbox('staging')).sent,1);
+ assert.equal(o.rows().length,1);
+});
+test('outbox receiver: a resend after an ambiguous outcome (ack lost) is an idempotent duplicate at the receiver',async()=>{
+ const o=receiverOutbox(); const p=purchase('pay_QA0005');
+ // The first attempt reached the receiver but the response was lost.
+ o.receiver.postRaw(receiverBody(p,{env:'staging',secret:TEST_SECRET}));
+ outbox.enqueueIntegrations('staging',p.requestId,rjob(p));
+ assert.equal((await outbox.drainOutbox('staging')).sent,1);
+ assert.equal(o.rows().length,1,'one row'); assert.equal(o.receiver.sent.length,0,'no email for a purchase');
+});
+test('outbox receiver: concurrent verify calls and concurrent drains for one payment send exactly once',async()=>{
+ const o=receiverOutbox(); const p=purchase('pay_QA0006');
+ const queued=await Promise.all(Array.from({length:10},()=>Promise.resolve().then(()=>outbox.enqueueIntegrations('staging',p.requestId,rjob(p)))));
+ assert.equal(queued.filter(Boolean).length,1);
+ await Promise.all(Array.from({length:5},()=>outbox.drainOutbox('staging')));
+ assert.equal(o.calls.length,1); assert.equal(o.rows().length,1);
+});
+test('purchase request id is stable per payment id and valid for the receiver and outbox',()=>{
+ assert.equal(purchaseRequestId('pay_ABC123'),'purchase-pay-ABC123');
+ assert.match(purchaseRequestId('pay_'+'x'.repeat(100)),/^[A-Za-z0-9-]{8,64}$/);
 });

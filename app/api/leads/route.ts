@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
@@ -9,6 +9,10 @@ import {
 } from "@/lib/site/lead-outbox";
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
 import { receiverBody } from "@/lib/site/receiver-auth";
+import { installReceiverDelivery } from "@/lib/site/receiver-delivery";
+
+// Receiver jobs (the purchase log) left pending by a restart are drained by this route's GET as well.
+installReceiverDelivery();
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
@@ -247,8 +251,8 @@ export async function POST(request: NextRequest) {
     return jobs;
   }
 
-  // Direct, unretried send: the existing behaviour for the legacy audit funnels (no event id), and the
-  // fallback if the outbox directory cannot be written.
+  // Direct, unretried send: only the fallback when the outbox directory cannot be written, and only after the
+  // receiver acknowledged the stored lead.
   function sendDirect(jobs: NewJob[]) {
     for (const job of jobs) {
       const url = job.provider === "hubspot"
@@ -260,48 +264,49 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // TDX enquiries with an event id: every provider job is staged durably BEFORE the receiver is called, and
-  // the outcome is written into the stored row (integrationStatus), so a degraded outbox is never silent:
+  // Every funnel: provider jobs are staged durably BEFORE the receiver is called and released only after the
+  // receiver acknowledged the stored lead (HubSpot and Meta never receive a lead the CRM did not store).
+  // TDX enquiries are keyed by the client's eventId (shared with the browser Pixel); other funnels get a
+  // server key per submission. The outcome is written into the stored row (integrationStatus), so a
+  // degraded outbox is never silent:
   //   "queued"                      jobs staged; confirmed and sent after the receiver acknowledges
   //   "none"                        no provider applies (no consent for CAPI, QA isolation, ...)
   //   "outbox_unavailable:<code>"   storage failed: one direct, unretried attempt is made after the
   //                                 acknowledgement; the row is the reconciliation record (verify in
   //                                 HubSpot / Meta before re-sending)
-  const tdxJobs = isTdxEnquiry && leadEventId ? integrationJobs() : [];
-  let integrationStatus = tdxJobs.length ? "queued" : "none";
-  if (tdxJobs.length) {
+  const eventKey = leadEventId || `lead-${randomUUID()}`;
+  const jobs = integrationJobs();
+  let integrationStatus = jobs.length ? "queued" : "none";
+  if (jobs.length) {
     try {
-      const staged = stageIntegrations(dest.env, leadEventId, tdxJobs);
+      const staged = stageIntegrations(dest.env, eventKey, jobs);
       if (staged === "refused") throw new OutboxUnavailable("REFUSED");
     } catch (err) {
       const code = err instanceof OutboxUnavailable ? err.code : "EIO";
       integrationStatus = `outbox_unavailable:${code}`;
-      console.error("[/api/leads] RECONCILE: outbox unavailable; provider delivery recorded in the lead row.", { eventId: leadEventId, code });
+      console.error("[/api/leads] RECONCILE: outbox unavailable; provider delivery recorded in the lead row.", { eventId: eventKey, code });
     }
   }
 
   function dispatchIntegrations(duplicate: boolean) {
-    if (!leadEventId) { sendDirect(integrationJobs()); return; }
-    if (!tdxJobs.length) return;
+    if (!jobs.length) return;
     if (integrationStatus !== "queued") {
       // Degraded: only the request that created the row attempts delivery, so retries add nothing.
-      if (!duplicate) sendDirect(tdxJobs);
+      if (!duplicate) sendDirect(jobs);
       return;
     }
     try {
-      if (confirmIntegrations(dest.env, leadEventId)) void drainOutbox(dest.env);
+      if (confirmIntegrations(dest.env, eventKey)) void drainOutbox(dest.env);
     } catch (err) {
       // The staged jobs stay in held/; operators see them as "unconfirmed" and confirm once the row is verified.
-      console.error("[/api/leads] RECONCILE: staged lead could not be confirmed.", { eventId: leadEventId, error: (err as Error).message });
+      console.error("[/api/leads] RECONCILE: staged lead could not be confirmed.", { eventId: eventKey, error: (err as Error).message });
     }
   }
 
-  if (!isTdxEnquiry) sendDirect(integrationJobs());
-
-  // TDX enquiries carry a client eventId: forward it as the receiver's requestId (UUID form), so the
-  // receiver can de-duplicate durably, and route delivery through the idempotency ledger.
-  const requestId = leadEventId.replace(/^tdx-/, "");
-  const webhookPayload = isTdxEnquiry && leadEventId ? { ...payload, requestId, integrationStatus } : payload;
+  // The key is forwarded as the receiver's requestId, so the receiver de-duplicates durably (Request ID
+  // column), and delivery goes through the idempotency ledger.
+  const requestId = eventKey.replace(/^tdx-/, "");
+  const webhookPayload = { ...payload, requestId, integrationStatus };
   const result = (b: Record<string, unknown>, init?: { status: number }): LedgerResult => ({ status: init?.status ?? 200, body: b });
 
   async function deliver(): Promise<LedgerResult> {
@@ -365,17 +370,16 @@ export async function POST(request: NextRequest) {
           { status: 502 }
         );
       }
-      if (isTdxEnquiry) {
-        if (acknowledgement?.ok !== true && acknowledgement?.success !== true) {
-          return result(
-            { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
-            { status: 502 }
-          );
-        }
-        // With an eventId the durable claim decides: a receiver "duplicate" whose integrations were never
-        // enqueued (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
-        if (leadEventId || !duplicate) dispatchIntegrations(duplicate);
+      // Persistence must be confirmed explicitly before any provider is released.
+      if (acknowledgement?.ok !== true && acknowledgement?.success !== true) {
+        return result(
+          { ok: false, message: "We could not confirm your request. Please try again or contact us on WhatsApp." },
+          { status: 502 }
+        );
       }
+      // The durable claim decides: a receiver "duplicate" whose integrations were never enqueued
+      // (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
+      dispatchIntegrations(duplicate);
 
       return result({ ok: true, duplicate });
     } catch (error) {
@@ -395,6 +399,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const delivered = isTdxEnquiry && leadEventId ? await deliverOnce(leadEventId, deliver) : await deliver();
+  const delivered = await deliverOnce(eventKey, deliver);
   return NextResponse.json(delivered.body, { status: delivered.status });
 }

@@ -1,8 +1,8 @@
-// Operator tool for the lead-integration outbox (HubSpot / Meta CAPI deliveries). Plain JavaScript, Node 18+.
+// Operator tool for the lead-integration outbox (HubSpot / Meta CAPI deliveries, signed receiver deliveries). Plain JavaScript, Node 18+.
 // Run on the server with the same TDX_LEDGER_DIR as the site (default <os tmpdir>/tdx-lead-ledger).
 // <env> is production or staging; each has its own directory.
 //   node scripts/ops/lead-outbox.mjs status <env>                       counts, unconfirmed and dead jobs (no personal data)
-//   node scripts/ops/lead-outbox.mjs requeue <env> <id> <hubspot|capi>  move a dead job back to pending
+//   node scripts/ops/lead-outbox.mjs requeue <env> <id> <hubspot|capi|receiver>  move a dead job back to pending
 //   node scripts/ops/lead-outbox.mjs confirm <env> <id>                 confirm a staged lead whose sheet row exists
 //                                                                       (Request ID column = id without "tdx-")
 // The running site recovers interrupted work and sends pending jobs on its next drain (any request to the
@@ -34,7 +34,7 @@ if (cmd === "status") {
     out.unconfirmed.push({ id: h.id, requestId: String(h.id).replace(/^tdx-/, ""), ageMinutes: Math.round((Date.now() - h.createdAt) / 60000) });
   }
   console.log(JSON.stringify(out, null, 2));
-} else if (cmd === "requeue" && SAFE.test(id || "") && (provider === "hubspot" || provider === "capi")) {
+} else if (cmd === "requeue" && SAFE.test(id || "") && (provider === "hubspot" || provider === "capi" || provider === "receiver")) {
   const file = path.join(dir("jobs"), `${id}~${provider}.json`);
   const j = read(file);
   if (!j || j.env !== env || j.state !== "dead" || !j.body) { console.log("not found, not dead, wrong environment, or personal data already removed"); process.exit(1); }
@@ -53,6 +53,6 @@ if (cmd === "status") {
   fs.rmSync(held, { force: true });
   console.log("confirmed; the site creates and sends its jobs on its next drain");
 } else {
-  console.error("usage: status <env> | requeue <env> <id> <hubspot|capi> | confirm <env> <id>");
+  console.error("usage: status <env> | requeue <env> <id> <hubspot|capi|receiver> | confirm <env> <id>");
   process.exit(1);
 }

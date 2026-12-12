@@ -475,3 +475,33 @@ test("signing secrets are per environment: staging never uses or equals the prod
   assert.ok(same.collisions.includes("LEAD_WEBHOOK_SECRET_STAGING"));
   assert.equal(destinations("production", { LEAD_WEBHOOK_SECRET_STAGING: stagingSecret }).receiverSecret, undefined);
 });
+
+// ── M1 / M3 source-order guards (behaviour is exercised end to end by the local E2E harness) ──
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+test("payments/verify: Razorpay verification is unchanged and the purchase log runs only after it, never awaited", () => {
+  const s = src("app/api/payments/verify/route.ts");
+  assert.doesNotMatch(s, /LEAD_WEBHOOK_URL|fetch\(/, "no direct, unsigned receiver call");
+  const verifyFail = s.indexOf("Payment verification failed.");
+  const log = s.indexOf("logPurchase(request");
+  assert.ok(verifyFail > 0 && log > verifyFail, "purchase log after the signature check");
+  assert.doesNotMatch(s, /await\s+logPurchase/, "the payment response never waits on the log");
+  assert.match(s, /return NextResponse\.json\(\{ ok: true, paymentId: razorpay_payment_id \}\)/);
+});
+test("purchase log: keyed by the payment id, durable outbox first, one direct signed attempt only when storage fails", () => {
+  const s = src("lib/site/purchase-log.ts");
+  assert.match(s, /enqueueIntegrations\(dest\.env, requestId, \[\{ provider: "receiver"/);
+  assert.match(s, /receiverBody\(payload, \{ env: dest\.env, secret: dest\.receiverSecret \}\)/);
+  assert.ok(s.indexOf("OutboxUnavailable)") < s.indexOf("void fetch("), "direct send only in the degraded branch");
+});
+test("/api/leads: every funnel stages providers before the receiver call and releases them only after an explicit ack", () => {
+  const s = src("app/api/leads/route.ts");
+  assert.doesNotMatch(s, /if \(!isTdxEnquiry\) sendDirect/, "no provider send before persistence");
+  const stage = s.indexOf("stageIntegrations(dest.env, eventKey, jobs)");
+  const call = s.indexOf("fetch(dest.webhookUrl");
+  const ack = s.indexOf("acknowledgement?.ok !== true && acknowledgement?.success !== true");
+  const release = s.indexOf("dispatchIntegrations(duplicate);");
+  assert.ok(stage > 0 && call > stage && ack > call && release > ack, `order stage(${stage}) < call(${call}) < ack(${ack}) < release(${release})`);
+  assert.equal((s.match(/sendDirect\(/g) || []).length, 2, "defined once, used once (degraded branch inside dispatchIntegrations)");
+  assert.match(s, /await deliverOnce\(eventKey, deliver\)/);
+  assert.match(s, /webhookPayload = \{ \.\.\.payload, requestId, integrationStatus \}/, "every funnel carries a durable request id");
+});

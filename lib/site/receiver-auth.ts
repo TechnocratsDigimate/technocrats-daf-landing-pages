@@ -32,8 +32,8 @@ export function usableSecret(value: string | undefined): string | undefined {
 }
 
 /**
- * The JSON body to POST to the receiver. Without a secret it is the unchanged legacy body (unsigned), which a
- * v4 receiver accepts only in "compat" mode and then never treats as QA.
+ * The JSON body to POST to the receiver. Without a secret it is the unchanged legacy body (unsigned), which only
+ * a pre-v4 receiver accepts; receiver v4 refuses it.
  */
 export function receiverBody(
   payload: Record<string, unknown>,
