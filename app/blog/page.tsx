@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getAllPosts } from "@/lib/blog/posts";
+import { getCanonicalBlogPosts } from "@/lib/blog/posts";
 
 export const metadata: Metadata = {
   title: "Performance Marketing Blog India — Meta Ads, Google Ads, AI | Technocrats Digimate",
@@ -39,7 +39,7 @@ function formatDate(dateStr: string) {
 }
 
 export default function BlogPage() {
-  const posts = getAllPosts();
+  const posts = getCanonicalBlogPosts();
   const [featured, ...rest] = posts;
 
   return (

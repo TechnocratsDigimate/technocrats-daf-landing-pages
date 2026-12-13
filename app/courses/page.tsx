@@ -4,7 +4,8 @@ import { Footer } from "@/components/Footer";
 import { COURSES } from "@/lib/courses";
 
 export const metadata = {
-  title: "Courses & Programs | Technocrats Digital",
+  alternates: { canonical: "https://technocratsdigimate.com/courses" },
+  title: "Courses & Programs | Technocrats Digimate",
   description:
     "Learn Meta Ads the right way. Live webinars, self-paced courses, and done-with-you programs for Indian service businesses.",
 };

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAllPosts, getPostBySlug } from "@/lib/blog/posts";
+import { getAllPosts, getCanonicalBlogPosts, getPostBySlug } from "@/lib/blog/posts";
 import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
 import { AuditCta } from "@/components/ai-visibility/AuditCta";
 
@@ -217,7 +217,7 @@ export default async function BlogPostPage({ params }: Props) {
   if (!post) notFound();
 
   const isVisibility = post.category === "AI Visibility";
-  const allPosts = getAllPosts();
+  const allPosts = getCanonicalBlogPosts();
   const related = allPosts.filter((p) => p.slug !== slug && p.category === post.category).slice(0, 3);
 
   const articleSchema = {

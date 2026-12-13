@@ -21,7 +21,7 @@ for (const file of fs.readdirSync(contentDir).filter((name) => name.endsWith(".j
 }
 
 const sitemap = fs.readFileSync(path.join(root, "app", "sitemap.ts"), "utf8");
-if (!sitemap.includes("getAllPosts")) errors.push("sitemap does not consume canonical posts");
+if (!sitemap.includes("getCanonicalBlogPosts()")) errors.push("sitemap does not consume canonical posts");
 
 if (errors.length) {
   console.error(errors.join("\n"));

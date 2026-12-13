@@ -343,6 +343,13 @@ export default function HomePage() {
                   Read the research
                 </ArrowLink>
               </div>
+              <p className="mt-4 text-sm text-tdx-mute">
+                Learn how to{" "}
+                <Link className="underline underline-offset-4" href="/blog/ai-visibility-audit-mentions-citations">
+                  measure AI mentions and citations
+                </Link>{" "}
+                using a reproducible audit.
+              </p>
             </article>
 
             <div className="flex flex-col gap-6" data-reveal>
@@ -641,7 +648,11 @@ export default function HomePage() {
               <span className="t-serif text-tdx-signal">one system.</span>”
             </blockquote>
             <p className="mt-6 max-w-[48ch] text-tdx-mute">
-              Every engagement starts with Gautam&apos;s own diagnosis.
+              Every engagement starts with Gautam&apos;s own diagnosis. See how to{" "}
+              <Link className="underline underline-offset-4" href="/blog/how-to-verify-meta-conversion-tracking-signals">
+                verify Meta conversion tracking
+              </Link>{" "}
+              before judging campaign performance.
             </p>
             <ArrowLink
               className="mt-6 text-tdx-paper"
