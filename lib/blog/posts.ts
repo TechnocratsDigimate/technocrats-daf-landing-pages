@@ -1,3 +1,4 @@
+import { getSupersededPaths } from "@/lib/ai-visibility-articles";
 import { getAutomatedPosts } from "@/lib/blog/automated";
 
 export type BlogPost = {
@@ -6313,6 +6314,13 @@ export function getAllPosts(): BlogPost[] {
   return [...posts, ...getAutomatedPosts()].sort(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
+}
+
+/** Public discovery should link directly to articles that do not redirect. */
+export function getCanonicalBlogPosts(): BlogPost[] {
+  const excluded = getSupersededPaths();
+  excluded.add("/blog/meta-ad-lead-quality-problem-fix");
+  return getAllPosts().filter((post) => !excluded.has(`/blog/${post.slug}`));
 }
 
 export function getPostsByCategory(category: string): BlogPost[] {
