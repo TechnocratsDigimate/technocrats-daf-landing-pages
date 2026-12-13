@@ -1,6 +1,7 @@
 "use client";
 
-import { trackBookingClicked, trackEvent, trackWhatsAppClicked } from "@/lib/tracking";
+import { useSyncExternalStore } from "react";
+import { hasTrackingConsent, onTrackingConsentChange, trackBookingClicked, trackEvent, trackWhatsAppClicked } from "@/lib/tracking";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 
 const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
@@ -11,8 +12,28 @@ function buildWhatsAppHref(message: string) {
   return `https://wa.me/${cleaned}?text=${encodeURIComponent(message)}`;
 }
 
-export function ThankYouActions({ niche, name }: { niche: string; name?: string }) {
+function subscribeToConsent(callback: () => void) {
+  const unsubscribe = onTrackingConsentChange(callback);
+  // Recheck after changes in another tab, including a return from the booking provider.
+  window.addEventListener("storage", callback);
+  window.addEventListener("focus", callback);
+  window.addEventListener("pageshow", callback);
+  return () => {
+    unsubscribe();
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("focus", callback);
+    window.removeEventListener("pageshow", callback);
+  };
+}
+
+export function ThankYouActions({ niche, name, qaIsolated = true }: { niche: string; name?: string; qaIsolated?: boolean }) {
   const bookingUrl = process.env.NEXT_PUBLIC_BOOKING_URL;
+  // No iframe in server HTML or before hydration. QA is decided on the server, not from client cookies.
+  const consentGiven = useSyncExternalStore(subscribeToConsent, hasTrackingConsent, () => false);
+  const canEmbed = consentGiven && !qaIsolated;
+  const onBookingClick = () => {
+    if (!qaIsolated) trackBookingClicked("thank-you", niche);
+  };
 
   const fallbackHref = buildWhatsAppHref("I want to confirm my diagnostic audit slot.");
 
@@ -34,12 +55,27 @@ export function ThankYouActions({ niche, name }: { niche: string; name?: string 
           </div>
         </div>
 
-        {bookingUrl ? (
+        {bookingUrl && canEmbed ? (
           <iframe
             className="mt-6 h-[620px] w-full rounded-md border border-white/10 bg-white"
             src={bookingUrl}
             title="Audit booking calendar"
           />
+        ) : bookingUrl ? (
+          <div className="mt-6 rounded-md border border-white/10 bg-white/[0.035] p-5">
+            <p className="text-sm leading-6 text-slate-300">
+              The calendar has not been loaded. You can still choose an appointment on our booking provider&apos;s website, which has its own privacy settings.
+            </p>
+            <a
+              className="mt-4 inline-block rounded-md bg-gold px-5 py-3 font-semibold text-ink transition hover:bg-gold-soft"
+              href={bookingUrl}
+              onClick={onBookingClick}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Choose an appointment time
+            </a>
+          </div>
         ) : (
           <div className="mt-6 rounded-md border border-gold/30 bg-gold/10 p-5 text-gold-soft">
             Booking calendar area. Add `NEXT_PUBLIC_BOOKING_URL` in `.env.local` to show your Calendly, TidyCal, or Google Calendar booking page here.
@@ -87,8 +123,8 @@ export function ThankYouActions({ niche, name }: { niche: string; name?: string 
           <a
             className="mt-3 block rounded-md border border-gold/40 px-5 py-3 text-center font-semibold text-gold transition hover:border-gold hover:bg-gold/10"
             href={bookingUrl}
-            onClick={() => trackBookingClicked("thank-you", niche)}
-            rel="noreferrer"
+            onClick={onBookingClick}
+            rel="noopener noreferrer"
             target="_blank"
           >
             Open Booking Page

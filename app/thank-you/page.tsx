@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
@@ -6,6 +7,8 @@ import { ThankYouActions } from "@/components/ThankYouActions";
 import { ThankYouTracker } from "@/components/ThankYouTracker";
 import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { TrackedPdfLink } from "@/components/ui/TrackedPdfLink";
+import { resolveDeployment } from "@/lib/site/deploy-env";
+import { qaClassFor, QA_KEY_COOKIE, QA_KEY_HEADER } from "@/lib/site/qa-class";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -69,9 +72,11 @@ export async function generateMetadata({
 function AuditVersion({
   name,
   niche,
+  qaIsolated,
 }: {
   name: string;
   niche: string;
+  qaIsolated: boolean;
 }) {
   const displayName = name ? `, ${name}` : "";
   const displayNiche = niche !== "Growth" ? `${niche} ` : "";
@@ -161,7 +166,7 @@ function AuditVersion({
         </div>
 
         {/* Booking + WhatsApp */}
-        <ThankYouActions name={name} niche={niche} />
+        <ThankYouActions name={name} niche={niche} qaIsolated={qaIsolated} />
 
         <Link
           className="mt-8 inline-block text-sm font-semibold text-gold transition hover:text-gold-soft"
@@ -412,6 +417,13 @@ export default async function ThankYouPage({
   const pageType = resolveType(p.type, p.niche);
   const name = p.name || "";
   const trackerNiche = resolveTrackerNiche(pageType, p.niche);
+  const requestHeaders = await headers();
+  const deployment = resolveDeployment(requestHeaders);
+  // Reuse lead QA authentication. Only the boolean crosses the server/client boundary.
+  // Ambiguous hosts and staging fail closed; request-bound APIs prevent shared static caching.
+  const qaIsolated = !deployment.ok || process.env.LEADS_QA_ISOLATION === "true" || Boolean(
+    qaClassFor(deployment.env, requestHeaders.get(QA_KEY_HEADER) ?? (await cookies()).get(QA_KEY_COOKIE)?.value)
+  );
 
   return (
     <>
@@ -419,7 +431,7 @@ export default async function ThankYouPage({
       <BrandHeader />
 
       {pageType === "audit" && (
-        <AuditVersion name={name} niche={p.niche || "Growth"} />
+        <AuditVersion name={name} niche={p.niche || "Growth"} qaIsolated={qaIsolated} />
       )}
       {pageType === "ebook" && <EbookVersion name={name} />}
       {pageType === "workshop" && <WorkshopVersion name={name} />}

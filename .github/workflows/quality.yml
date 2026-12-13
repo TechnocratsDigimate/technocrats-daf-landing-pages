@@ -25,6 +25,7 @@ jobs:
       - run: npm run quality
       - run: node scripts/security-smoke.mjs
       - run: node --test scripts/test-ai-visibility.mjs scripts/test-ai-visibility-client.mjs scripts/test-aiv-pixel.mjs
+      - run: node --test scripts/tests/booking-consent.test.mjs
 
   tdx-site-tests:
     runs-on: ubuntu-latest
