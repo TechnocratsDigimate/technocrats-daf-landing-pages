@@ -65,6 +65,9 @@ const nextConfig = {
       // TDX 2.0: legacy contact URL now points at the indexable contact page (was the noindexed /audit).
       { source: "/contact-us", destination: "/contact", permanent: true },
       { source: "/contact-us/", destination: "/contact", permanent: true },
+      { source: "/contact.html", destination: "/contact", permanent: true },
+      { source: "/about-us", destination: "/about", permanent: true },
+      { source: "/about-us/", destination: "/about", permanent: true },
       { source: "/testimonial", destination: "/work", permanent: true },
       { source: "/testimonial/", destination: "/work", permanent: true },
       { source: "/search-engine-optimization", destination: "/services/performance-marketing-lead-generation", permanent: true },

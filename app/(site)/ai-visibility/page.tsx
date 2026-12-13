@@ -30,7 +30,7 @@ const buyerQuestions: Array<{ question: string; answer: string; href: string; li
   {
     question: "Can my agency offer AI visibility services under its own brand?",
     answer: "Yes, with your client's authorization to assess their public website. You keep the client relationship. Agency branding, methodology attribution and contact arrangements are agreed in writing before any paid deliverable.",
-    href: "/blog/white-label-aeo-geo-services-agencies",
+    href: "/white-label-aeo-geo-services.html",
     linkText: "Read the white-label buying guide",
   },
   {

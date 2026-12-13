@@ -1,23 +1,19 @@
 import type { MetadataRoute } from "next";
-import { getAllPosts } from "@/lib/blog/posts";
-import { getPublishedAiArticles, getSupersededPaths } from "@/lib/ai-visibility-articles";
+import { getCanonicalBlogPosts } from "@/lib/blog/posts";
+import { getPublishedAiArticles } from "@/lib/ai-visibility-articles";
 
 const siteUrl = "https://technocratsdigimate.com";
 const lastModified = new Date("2026-06-07T00:00:00.000Z");
 const tdx2Modified = new Date("2026-12-11T00:00:00.000Z");
 
-const DUPLICATE_SLUGS = new Set(["meta-ad-lead-quality-problem-fix"]);
-
 export default function sitemap(): MetadataRoute.Sitemap {
-  const superseded = getSupersededPaths();
   const aiArticles = getPublishedAiArticles().map((article) => ({
     url: `${siteUrl}${article.path}`,
     lastModified: new Date(`${article.dateModified}T00:00:00Z`),
     changeFrequency: "monthly" as const,
     priority: 0.8,
   }));
-  const blogPosts = getAllPosts()
-    .filter((post) => !DUPLICATE_SLUGS.has(post.slug) && !superseded.has(`/blog/${post.slug}`))
+  const blogPosts = getCanonicalBlogPosts()
     .map((post) => ({
       url: `${siteUrl}/blog/${post.slug}`,
       lastModified: new Date(post.updatedAt || post.publishedAt),

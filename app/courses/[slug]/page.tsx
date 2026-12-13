@@ -13,7 +13,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const course = getCourseBySlug((await params).slug);
   if (!course) return {};
   return {
-    title: `${course.title} | Technocrats Digital`,
+    title: `${course.title} | Technocrats Digimate`,
+    alternates: { canonical: `https://technocratsdigimate.com/courses/${course.slug}` },
     description: course.description,
   };
 }

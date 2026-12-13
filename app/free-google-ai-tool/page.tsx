@@ -3,6 +3,7 @@ import { Footer } from "@/components/Footer";
 import { GuideForm } from "./GuideForm";
 
 export const metadata = {
+  alternates: { canonical: "https://technocratsdigimate.com/free-google-ai-tool" },
   title: "Free Google AI Marketing Stack Guide | Technocrats Digimate",
   description:
     "Replace a ₹15,000–20,000/month marketing tool stack using 4 free Google AI tools. Download the free guide by Technocrats Digimate.",
