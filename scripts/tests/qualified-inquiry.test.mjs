@@ -50,7 +50,7 @@ test("calculator lead acknowledgement, privacy, retry and calendar destination",
   assert.doesNotMatch(html, /<iframe|\/api\/calls/);
   const body = { formType: "tdx_calculator_access", eventId: "tdx-" + randomUUID(),
     answers: { email: "owner@example.org", monthlyBudget: "99999", name: "discard" },
-    utm: { utm_source: "linkedin", utm_campaign: "=discard" } };
+    utm: { utm_source: "meta", utm_medium: "paid_social", utm_campaign: "=discard", utm_content: "lead_cost" } };
   const post = (data, cookie = "") => fetch(url + "/api/leads", {
     method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(data)
   });
@@ -68,9 +68,14 @@ test("calculator lead acknowledgement, privacy, retry and calendar destination",
   assert.equal(sent.consent, "calculator_access_only");
   assert.equal(sent.answers.marketingConsent, "not_given");
   assert.equal(sent.utm_source, "");
+  assert.equal(sent.utm_content, "");
+  assert.doesNotMatch(JSON.stringify(sent), /lead_cost/);
   assert.doesNotMatch(JSON.stringify(sent), /99999|discard/);
   await post({ ...body, eventId: "tdx-" + randomUUID() }, "td_tracking_consent=accepted");
-  assert.equal(records[2].utm_source, "linkedin");
+  assert.equal(records[2].utm_source, "meta");
+  assert.equal(records[2].utm_medium, "paid_social");
+  assert.equal(records[2].utm.utm_content, "lead_cost");
+  assert.equal(records[2].utmContent, "lead_cost");
   assert.equal(records[2].utm_campaign, "");
   const reminder = { formType: "tdx_calculator_reminder", eventId: "tdx-" + randomUUID(),
     answers: { email: "OWNER@example.org", whatsapp: "+12025550100", requestedAt: "2000-01-01" } };

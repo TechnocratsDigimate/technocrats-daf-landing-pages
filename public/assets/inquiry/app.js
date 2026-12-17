@@ -141,7 +141,7 @@ async function submit(kind,form){
   const utm={};
   if(window.tdxConsent?.()){
    const params=new URLSearchParams(location.search);
-   for(const key of ['utm_source','utm_medium','utm_campaign'])utm[key]=(params.get(key)||'').slice(0,100);
+   for(const key of ['utm_source','utm_medium','utm_campaign','utm_content'])utm[key]=(params.get(key)||'').slice(0,100);
   }
   const body={formType:'tdx_calculator_'+kind,eventId,utm,
    consentStatus:isPhone?'one_whatsapp_requested':kind==='reminder'?'one_hour_reminder_requested':'calculator_access_only',
