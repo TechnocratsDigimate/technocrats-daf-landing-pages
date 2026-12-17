@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
     }
     const utm: Record<string, string> = {};
     if (request.cookies.get("td_tracking_consent")?.value === "accepted") {
-      for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+      for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content"]) {
         const value = body.utm?.[key];
         if (typeof value === "string" && /^[a-z0-9][a-z0-9 ._+%:-]{0,99}$/i.test(value)) utm[key] = value;
       }
