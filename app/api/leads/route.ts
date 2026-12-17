@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "crypto";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
-import { validatePhone, validateStepOne } from "@/lib/site/enquiry";
+import { validateEmail, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
 import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
 import {
@@ -158,6 +158,30 @@ export async function POST(request: NextRequest) {
   }
   const dest = destinations(resolved.env);
 
+  // Calculator access is a resource request, separate from a sales enquiry.
+  // Rebuild from an allowlist so campaign figures and unsolicited contact fields never reach the CRM.
+  const calculator = body?.formType === "tdx_calculator_access";
+  if (calculator) {
+    const rawEmail = body.answers?.email;
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+    if (email.length > 254 || validateEmail(email) || !/^[a-z0-9_][a-z0-9._%+'-]*@[a-z0-9.-]+$/.test(email)
+      || !/^tdx-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.eventId || "")) {
+      return NextResponse.json({ ok: false, message: "Invalid calculator request." }, { status: 400 });
+    }
+    const utm: Record<string, string> = {};
+    if (request.cookies.get("td_tracking_consent")?.value === "accepted") {
+      for (const key of ["utm_source", "utm_medium", "utm_campaign"]) {
+        const value = body.utm?.[key];
+        if (typeof value === "string" && /^[a-z0-9][a-z0-9 ._+%:-]{0,99}$/i.test(value)) utm[key] = value;
+      }
+    }
+    body = {
+      eventId: body.eventId, formType: "tdx_calculator_access", consentStatus: "calculator_access_only",
+      niche: "Qualified Inquiry Calculator", page: "qualified-inquiry-calculator", utm,
+      answers: { email, leadSource: "Qualified Inquiry Calculator", marketingConsent: "not_given" },
+    };
+  }
+
   // Isolated snapshot flow: validated contact consent and acknowledged routing.
   // Existing funnels continue through their unchanged handler below.
   if (body?.niche === "ai_visibility" || body?.formType === "ai_visibility_snapshot" ||
@@ -221,10 +245,12 @@ export async function POST(request: NextRequest) {
       ];
       if (payload.email) hsFields.push({ name: "email", value: payload.email });
       if (payload.city) hsFields.push({ name: "city", value: payload.city });
-      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields: hsFields } });
+      // An email-only request must not clear existing CRM names or phone numbers.
+      const fields = calculator ? hsFields.filter(field => field.name === "email") : hsFields;
+      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields } });
     }
     // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
-    if (dest.capi && (!isTdxEnquiry || analyticsConsent)) {
+    if (!calculator && dest.capi && (!isTdxEnquiry || analyticsConsent)) {
       const userData: Record<string, string> = {};
       if (payload.email) userData.em = sha256(payload.email);
       if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
