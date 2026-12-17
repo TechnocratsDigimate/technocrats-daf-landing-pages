@@ -93,6 +93,8 @@ article{background:white;border:1px solid var(--line);padding:26px;border-radius
 .start{margin:30px 0 10px;display:flex;gap:23px;align-items:center;flex-wrap:wrap}
 .later{font-size:14px;text-decoration:underline;text-underline-offset:4px}
 #signup #gate{margin-top:17px}
+#signup #submitEmail{display:flex;justify-content:center;width:100%;margin-top:15px}
+#signup .error:empty{display:none}
 #signup .later{margin-top:18px}
 #signup button:disabled{transform:none}
 #alternative{position:relative;background:#fff;border:1px solid var(--line);border-radius:13px;padding:22px;max-width:475px;margin-top:16px;text-align:left}
