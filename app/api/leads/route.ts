@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash, randomUUID } from "crypto";
+import { emailEnabled, whatsappEnabled, sendCalculatorLink } from "@/lib/site/calculator-followup";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validateEmail, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
@@ -160,13 +161,23 @@ export async function POST(request: NextRequest) {
 
   // Calculator access is a resource request, separate from a sales enquiry.
   // Rebuild from an allowlist so campaign figures and unsolicited contact fields never reach the CRM.
-  const calculator = body?.formType === "tdx_calculator_access";
+  const access = body?.formType === "tdx_calculator_access";
+  const reminder = body?.formType === "tdx_calculator_reminder";
+  const whatsapp = body?.formType === "tdx_calculator_whatsapp";
+  const calculator = access || reminder || whatsapp;
   if (calculator) {
     const rawEmail = body.answers?.email;
     const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
-    if (email.length > 254 || validateEmail(email) || !/^[a-z0-9_][a-z0-9._%+'-]*@[a-z0-9.-]+$/.test(email)
-      || !/^tdx-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.eventId || "")) {
+    const phone = body.answers?.whatsapp;
+    const validContact = whatsapp
+      ? typeof phone === "string" && /^\+[1-9]\d{7,14}$/.test(phone) && body.consentStatus === "one_whatsapp_requested"
+      : email.length <= 254 && !validateEmail(email) && /^[a-z0-9_][a-z0-9._%+'-]*@[a-z0-9.-]+$/.test(email)
+        && (!reminder || body.consentStatus === "one_hour_reminder_requested");
+    if (!validContact || typeof body.eventId !== "string" || !/^tdx-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.eventId)) {
       return NextResponse.json({ ok: false, message: "Invalid calculator request." }, { status: 400 });
+    }
+    if ((reminder && !emailEnabled()) || (whatsapp && !whatsappEnabled())) {
+      return NextResponse.json({ ok: false, message: "This option is unavailable." }, { status: 503 });
     }
     const utm: Record<string, string> = {};
     if (request.cookies.get("td_tracking_consent")?.value === "accepted") {
@@ -176,9 +187,16 @@ export async function POST(request: NextRequest) {
       }
     }
     body = {
-      eventId: body.eventId, formType: "tdx_calculator_access", consentStatus: "calculator_access_only",
+      eventId: body.eventId, formType: body.formType,
+      consentStatus: whatsapp ? "one_whatsapp_requested" : reminder ? "one_hour_reminder_requested" : "calculator_access_only",
       niche: "Qualified Inquiry Calculator", page: "qualified-inquiry-calculator", utm,
-      answers: { email, leadSource: "Qualified Inquiry Calculator", marketingConsent: "not_given" },
+      answers: {
+        ...(whatsapp ? { whatsapp: String(phone) } : { email }),
+        leadSource: "Qualified Inquiry Calculator", marketingConsent: "not_given",
+        requestedAt: new Date().toISOString(),
+        fulfillment: whatsapp ? "whatsapp_link" : reminder ? "remind_in_one_hour" :
+          emailEnabled() && body.answers?.fulfillment === "email_receipt" ? "email_receipt" : "access_only",
+      },
     };
   }
 
@@ -205,7 +223,7 @@ export async function POST(request: NextRequest) {
 
   const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
   const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
-  const analyticsConsent = isTdxEnquiry && request.cookies.get("td_tracking_consent")?.value === "accepted";
+  const analyticsConsent = (isTdxEnquiry || access) && request.cookies.get("td_tracking_consent")?.value === "accepted";
   if (isTdxEnquiry) {
     const fields = body.answers || {};
     const getText = (key: string) => typeof fields[key] === "string" ? fields[key] : "";
@@ -231,12 +249,13 @@ export async function POST(request: NextRequest) {
   // Meta CAPI so test submissions reach only the configured (mock) webhook. A verified production QA
   // submission is isolated the same way: it never reaches production HubSpot or Meta.
   const qaIsolated = process.env.LEADS_QA_ISOLATION === "true" || qaClass === "verified";
+  if (calculator && (qaIsolated || dest.env !== "production")) payload.answers.fulfillment = "isolated";
 
   function integrationJobs(): NewJob[] {
     if (qaIsolated) return [];
     const jobs: NewJob[] = [];
     // HubSpot Forms API: destination from the deployment's environment (see lib/site/deploy-env.ts).
-    if (dest.hubspot) {
+    if (dest.hubspot && !reminder && !whatsapp) {
       const nameParts = (payload.name || "").trim().split(/\s+/);
       const hsFields: { name: string; value: string }[] = [
         { name: "firstname", value: nameParts[0] || "" },
@@ -250,7 +269,7 @@ export async function POST(request: NextRequest) {
       jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields } });
     }
     // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
-    if (!calculator && dest.capi && (!isTdxEnquiry || analyticsConsent)) {
+    if (dest.capi && (calculator ? access && analyticsConsent : !isTdxEnquiry || analyticsConsent)) {
       const userData: Record<string, string> = {};
       if (payload.email) userData.em = sha256(payload.email);
       if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
@@ -407,7 +426,13 @@ export async function POST(request: NextRequest) {
       // (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
       dispatchIntegrations(duplicate);
 
-      return result({ ok: true, duplicate });
+      if (whatsapp && !duplicate && !qaIsolated && dest.env === "production") {
+        const accepted = await sendCalculatorLink(payload.phone);
+        if (!accepted) console.warn("[calculator] WhatsApp acceptance unconfirmed", { requestId });
+        return result({ ok: true, accepted });
+      }
+
+      return result({ ok: true, duplicate, ...(calculator && qaIsolated ? { isolated: true } : {}) });
     } catch (error) {
       const isTimeout = error instanceof Error && error.name === "AbortError";
       if (isTimeout) {

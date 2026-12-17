@@ -1,0 +1,30 @@
+const hour=3600000,now=Date.now();
+const state=$getWorkflowStaticData('global');
+const used=state.used ||= {};
+for(const id of Object.keys(used)) if(now-used[id]>48*hour)delete used[id];
+const rows=[];
+for(const {json:r} of $input.all()){
+ if(r['Page Path']!=='/qualified-inquiry-calculator')continue;
+ let a;try{a=JSON.parse(r['Form Answers'])}catch{continue}
+ const id=r['Request ID (v4)'],email=String(r.Email||'').trim().toLowerCase();
+ if(!a||!/^\w[\w.%+'-]*@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||email!==a.email||!/^[0-9a-f-]{36}$/i.test(id))continue;
+ const access=r['Form type (v4)']==='tdx_calculator_access'&&r.Consent==='calculator_access_only';
+ const reminder=r['Form type (v4)']==='tdx_calculator_reminder'&&r.Consent==='one_hour_reminder_requested';
+ const t=Date.parse(a.requestedAt);
+ if(!Number.isFinite(t)||t>now||a.fulfillment==='isolated'||(!access&&!reminder))continue;
+ rows.push({access,reminder,t,email,id,kind:a.fulfillment});
+}
+rows.sort((a,b)=>a.t-b.t);
+for(const r of rows){
+ const age=now-r.t;
+ if(used[r.id]||age>24*hour||r.kind!==(r.access?'email_receipt':'remind_in_one_hour'))continue;
+ if(r.reminder&&(age<hour||rows.some(x=>x.email===r.email&&x.access&&x.t>=r.t)))continue;
+ if(rows.some(x=>x.email===r.email&&x.access===r.access&&used[x.id]&&now-used[x.id]<24*hour))continue;
+ if($execution.mode!=='production'&&$execution.mode!=='trigger')return [];
+ used[r.id]=now;
+ const subject=r.access?'Your Qualified Inquiry Calculator':'Your one-hour calculator reminder';
+ const intro=r.access?'Here’s the link you requested.':'You asked for one reminder to try the Qualified Inquiry Calculator.';
+ const message=[intro,'https://technocratsdigimate.com/qualified-inquiry-calculator','Enter your work email to reopen the tool. Compare two campaigns by entering spend, inquiries, qualified inquiries and attended calls. A lower cost per inquiry can still mean a higher cost per attended call.','Want to walk through the numbers together? Book a 15-minute discovery call at https://calendly.com/punj-sunny/new-meeting','Technocrats Digimate','This is a one-time service email. You have not been added to a mailing list.'].join('\n\n');
+ return [{json:{to:r.email,subject,message}}];
+}
+return [];

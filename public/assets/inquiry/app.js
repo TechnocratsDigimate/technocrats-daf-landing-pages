@@ -81,47 +81,100 @@ try{if(sessionStorage.getItem('tdxCalc')==='yes') unlock(false)}catch{}
 $('privacy').onclick=()=>$('policy').showModal();
 document.querySelector('#policy .close').onclick=()=>$('policy').close();
 
-const form=$('gate');
-const error=form.querySelector('.error');
-const button=form.querySelector('button');
-form.oninput=()=>{error.textContent=''};
-let pending;
-async function submissionId(email){
- const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email));
- const key=Array.from(new Uint8Array(hash)).join('-');
- try{pending=JSON.parse(sessionStorage.getItem('tdxCalcPending'))||pending}catch{}
- if(pending?.key!==key) pending={key,id:'tdx-'+crypto.randomUUID()};
- try{sessionStorage.setItem('tdxCalcPending',JSON.stringify(pending))}catch{}
- return pending.id;
+const signup=$('signup');
+let mode='access';
+const waiting={};
+async function requestId(kind,contact){
+ const storage='tdxCalcPending-'+kind;
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(contact));
+ const key=Array.from(new Uint8Array(digest)).join('-');
+ try{waiting[kind]=JSON.parse(sessionStorage.getItem(storage))||waiting[kind]}catch{}
+ if(waiting[kind]?.key!==key)waiting[kind]={key,id:'tdx-'+crypto.randomUUID()};
+ try{sessionStorage.setItem(storage,JSON.stringify(waiting[kind]))}catch{}
+ return waiting[kind].id;
 }
-form.onsubmit=async event=>{
- event.preventDefault();
- if(button.disabled)return;
- const email=$('email').value.trim().toLowerCase();
+function setMode(next){
+ mode=next;
+ const later=next==='reminder';
+ $('signupTitle').textContent=later?'Remind me in one hour':'Get your calculator';
+ $('instructions').textContent=later?
+  'We’ll send one reminder in about an hour. Submit with this email before then and we’ll skip it.':
+  $('later').hidden?'Enter your work email for instant access. No newsletter signup.':'Open the calculator now and get one email with a link for later. No newsletter signup.';
+ $('submitEmail').textContent=later?'Email me one reminder':'Open calculator';
+ $('switchMode').textContent=later?'Open the calculator now':'Email me a reminder instead';
+ $('gate').querySelector('.error').textContent='';
+}
+function openGate(kind){
+ $('alternative').hidden=true;
+ setMode(kind);
+ signup.showModal();
+ $('email').focus();
+ window.tdxMeasure?.('form_start');
+}
+$('openGate').onclick=()=>openGate('access');
+$('later').onclick=()=>openGate('reminder');
+$('switchMode').onclick=()=>setMode(mode==='access'?'reminder':'access');
+$('compare').onclick=e=>{if($('tool').hidden){e.preventDefault();openGate('access')}};
+$('closeGate').onclick=()=>{
+ signup.close();
+ $('alternative').hidden=false;
+ $('alternative').scrollIntoView({block:'nearest'});
+ $('hideAlternative').focus({preventScroll:true});
+ window.tdxMeasure?.('form_dismiss');
+};
+$('hideAlternative').onclick=()=>{$('alternative').hidden=true;$('openGate').focus()};
+async function submit(kind,form){
+ const isPhone=kind==='whatsapp';
+ const field=isPhone?$('mobile'):$('email');
+ const value=isPhone?field.value.replace(/[\s()-]/g,''):field.value.trim().toLowerCase();
+ const error=form.querySelector('.error');
  error.textContent='';
- button.disabled=true;
+ if(isPhone&&(!/^\+[1-9]\d{7,14}$/.test(value)||!$('waOk').checked)){
+  error.textContent='Include + and your country code, then confirm your choice.';return;
+ }
+ const button=form.querySelector('button');
+ if(button.disabled)return;
+ const controls=[button,field,...(isPhone?[$('waOk')]:[$('switchMode'),$('closeGate')])];
+ controls.forEach(c=>c.disabled=true);
  try{
-  const params=new URLSearchParams(location.search);
+  const eventId=await requestId(kind,value);
   const utm={};
-  if(document.cookie.split(';').some(c=>c.trim()==='td_tracking_consent=accepted')){
+  if(window.tdxConsent?.()){
+   const params=new URLSearchParams(location.search);
    for(const key of ['utm_source','utm_medium','utm_campaign'])utm[key]=(params.get(key)||'').slice(0,100);
   }
-  const body={formType:'tdx_calculator_access',eventId:await submissionId(email),answers:{email},utm};
-  const response=await fetch('/api/leads',{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
-   signal:AbortSignal.timeout(16000)
-  });
+  const body={formType:'tdx_calculator_'+kind,eventId,utm,
+   consentStatus:isPhone?'one_whatsapp_requested':kind==='reminder'?'one_hour_reminder_requested':'calculator_access_only',
+   answers:isPhone?{whatsapp:value}:{email:value,fulfillment:kind==='access'?'email_receipt':'remind_in_one_hour'}};
+  const response=await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(body),signal:AbortSignal.timeout(18000)});
   const data=await response.json();
   if(!response.ok||data.ok!==true){
-   error.textContent=response.status===400?'Please enter a valid work email address.':'We couldn’t confirm access. Please try again.';
+   error.textContent=response.status===400?'Check your contact details and try again.':'We couldn’t confirm your request. Please retry.';
    return;
   }
-  try{sessionStorage.setItem('tdxCalc','yes');sessionStorage.removeItem('tdxCalcPending')}catch{}
+  if(!data.duplicate&&!data.replayed&&!data.isolated){
+   window.tdxMeasure?.(kind==='access'?'generate_lead':kind+'_requested',eventId);
+  }
   form.reset();
-  unlock(true);
+  if(isPhone){
+   form.hidden=true;
+   $('waResult').textContent=data.accepted?'Your link has been queued for WhatsApp.':'Your request is saved, but we could not confirm the message. You can open the calculator above.';
+  }else{
+   signup.close();
+   if(kind==='reminder'){
+    $('accessStatus').textContent='Reminder requested. If you open the calculator with the same email in the next hour, we’ll skip it.';
+   }else{
+    try{sessionStorage.setItem('tdxCalc','yes')}catch{}
+    unlock(true);
+   }
+  }
  }catch{
-  error.textContent='We couldn’t confirm access. Check your connection and try again.';
- }finally{
-  button.disabled=false;
- }
-};
+  error.textContent='We couldn’t confirm your request. Check your connection and try again.';
+ }finally{controls.forEach(c=>c.disabled=false)}
+}
+signup.oncancel=e=>{if($('submitEmail').disabled)e.preventDefault()};
+$('gate').onsubmit=e=>{e.preventDefault();submit(mode,$('gate'))};
+$('wa').onsubmit=e=>{e.preventDefault();submit('whatsapp',$('wa'))};
+$('chat')?.addEventListener('click',()=>window.tdxMeasure?.('whatsapp_click'));
+document.querySelectorAll('.book').forEach(link=>link.addEventListener('click',()=>window.tdxMeasure?.('booking_click')));
