@@ -10,10 +10,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import random
 import re
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +21,8 @@ from blog_pipeline import (
     existing_articles,
     load_json,
     normalize_text,
+    publication_frequency,
+    AUTOMATION_LOG_PATH,
     pending_topics,
     write_json,
 )
@@ -32,14 +32,11 @@ try:
 except ImportError:
     TrendReq = None
 
-try:
-    import anthropic
-except ImportError:
-    anthropic = None
+from blog_provider import LocalChatProvider, ProviderError
 
 
 KEYWORDS = [
-    ["AI marketing", "Digital Marketing"],
+    ["AI marketing", "AI agents", "AI search", "Google AI Overviews"],
     ["Meta Ads", "Facebook Ads"],
     ["Google Ads", "PPC"],
     ["WhatsApp marketing", "Marketing Automation"],
@@ -49,6 +46,8 @@ KEYWORDS = [
 ]
 
 FALLBACK_TOPICS = [
+    ("How to review an AI agent marketing brief", "ai agent marketing brief review", "AI Marketing Tools"),
+    ("How to audit source citations in AI search results", "ai search source citation audit", "AEO & GEO"),
     ("How to verify Meta conversion tracking signals", "verify meta conversion tracking", "Tracking & Analytics"),
     ("How to diagnose Google Ads search term waste", "google ads search term waste", "Google Ads"),
     ("WhatsApp lead follow-up workflow checklist", "whatsapp lead follow up workflow", "WhatsApp & CRM Automation"),
@@ -56,6 +55,7 @@ FALLBACK_TOPICS = [
 ]
 
 CATEGORY_MAP = {
+    "AEO & GEO": ["ai search", "ai overviews", "answer engine optimisation", "generative engine optimisation"],
     "Meta Ads": ["meta ads", "facebook ads", "advantage+", "lead ads", "instagram ads"],
     "Google Ads": ["google ads", "ppc", "search ads", "performance max"],
     "AI Marketing Tools": ["ai", "chatgpt", "gemini", "artificial intelligence"],
@@ -87,7 +87,7 @@ Rules:
 def detect_category(value: str) -> str:
     lowered = value.lower()
     for category, terms in CATEGORY_MAP.items():
-        if any(term in lowered for term in terms):
+        if any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", lowered) for term in terms):
             return category
     return "Performance Marketing"
 
@@ -95,10 +95,10 @@ def detect_category(value: str) -> str:
 def get_trending_topics() -> list[dict[str, str]]:
     if TrendReq is None:
         return []
-    selected = random.choice(KEYWORDS)
+    selected = KEYWORDS[datetime.now(timezone.utc).timetuple().tm_yday % len(KEYWORDS)]
     collected: list[dict[str, str]] = []
     try:
-        trends = TrendReq(hl="en-IN", tz=330, timeout=(10, 30), retries=2)
+        trends = TrendReq(hl="en-IN", tz=330, timeout=(10, 30), retries=0)
         trends.build_payload(selected, cat=0, timeframe="now 7-d", geo="IN")
         related = trends.related_queries()
         for keyword in selected:
@@ -119,9 +119,8 @@ def get_trending_topics() -> list[dict[str, str]]:
                                 "source": "Google Trends topic discovery",
                             }
                         )
-        time.sleep(1)
     except Exception as error:
-        print(f"Topic discovery warning: {error}", file=sys.stderr)
+        print(f"Google Trends unavailable ({type(error).__name__}); using evergreen topics.", file=sys.stderr)
     return collected
 
 
@@ -205,20 +204,11 @@ Sources need id, title, publisher and url. Use at least two official sources.
 """
 
 
-def generate_candidate(topic: dict[str, str], api_key: str) -> dict[str, object]:
-    if anthropic is None:
-        raise RuntimeError("anthropic package is not installed")
-    client = anthropic.Anthropic(api_key=api_key)
-    response = client.messages.create(
-        model=os.environ.get("AUTO_BLOG_MODEL", "claude-sonnet-4-6"),
-        max_tokens=5000,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": generation_prompt(topic)}],
-    )
-    raw = response.content[0].text.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
-    return json.loads(raw)
+def generate_candidate(topic: dict[str, str], provider, attempts) -> dict[str, object]:
+    article = provider.generate(SYSTEM_PROMPT, generation_prompt(topic), attempts)
+    article["primaryQuery"] = topic["primaryQuery"]
+    article["category"] = topic["category"]
+    return article
 
 
 def main() -> int:
@@ -227,6 +217,25 @@ def main() -> int:
     parser.add_argument("--pending-prs", type=Path)
     parser.add_argument("--topic-only", action="store_true")
     args = parser.parse_args()
+
+    if not args.topic_only:
+        pending = load_json(args.pending_prs, []) if args.pending_prs else []
+        if any(
+            pr.get("headRefName", "").startswith("automation/blog-") and not pr.get("isDraft", False)
+            for pr in pending
+        ):
+            reason = "An automatic article pull request is already pending."
+            write_json(args.output, {"status": "skipped", "reason": reason})
+            print(reason)
+            return 4
+        allowed, reason = publication_frequency(
+            datetime.now(timezone.utc), load_json(CONFIG_PATH),
+            load_json(AUTOMATION_LOG_PATH, {"publications": []}),
+        )
+        if not allowed:
+            write_json(args.output, {"status": "skipped", "reason": reason})
+            print(reason)
+            return 4
 
     topic, skips = choose_differentiated_topic(args.pending_prs)
     if topic is None:
@@ -244,10 +253,14 @@ def main() -> int:
         print(json.dumps(topic, ensure_ascii=False, indent=2))
         return 0
 
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not api_key:
-        raise SystemExit("ANTHROPIC_API_KEY is required for generation")
-    article = generate_candidate(topic, api_key)
+    attempts = []
+    try:
+        article = generate_candidate(topic, LocalChatProvider(), attempts)
+    except ProviderError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    finally:
+        write_json(args.output.with_suffix(".generation.json"), {"attempts": attempts})
     article["topicDiscovery"] = {
         "source": topic["source"],
         "query": topic["primaryQuery"],

@@ -158,18 +158,27 @@ def pending_topics(path: Path | None) -> list[dict[str, str]]:
     if not path or not path.exists():
         return []
     payload = load_json(path, [])
-    return [
-        {
-            "slug": item.get("headRefName", ""),
-            "title": item.get("title", ""),
-            "primaryQuery": item.get("title", ""),
+    records = []
+    for item in payload:
+        if not item.get("headRefName", "").startswith("automation/blog-"):
+            continue
+        title = item.get("title", "").removeprefix("Auto blog: ")
+        try:
+            summary = json.loads(item.get("body") or "{}")
+        except json.JSONDecodeError:
+            summary = {}
+        if not isinstance(summary, dict):
+            summary = {}
+        records.append({
+            "slug": summary.get("slug") or "",
+            "title": title,
+            "primaryQuery": summary.get("targetQuery") or title,
             "searchIntent": "pending",
             "category": "pending",
             "body": "",
             "headings": [],
-        }
-        for item in payload
-    ]
+        })
+    return records
 
 
 def collision_report(
@@ -185,8 +194,8 @@ def collision_report(
     strongest: dict[str, Any] | None = None
 
     for record in records:
-        slug_exact = normalized_slug == normalize_text(record.get("slug", ""))
-        title_exact = normalized_title == normalize_text(record.get("title", ""))
+        slug_exact = bool(normalized_slug) and normalized_slug == normalize_text(record.get("slug", ""))
+        title_exact = bool(normalized_title) and normalized_title == normalize_text(record.get("title", ""))
         title_similarity = jaccard(candidate.get("title", ""), record.get("title", ""))
         query_similarity = jaccard(
             candidate.get("primaryQuery", ""),
@@ -313,6 +322,32 @@ def validate_article(
         "generationMethod", "qualityChecks", "publicationMode",
         "monetisationEligible", "adEligible", "status",
     ]
+    structured_types = {
+        "sources": list, "checklist": list, "relatedContent": list,
+        "qualityChecks": dict, "monetisationEligible": bool, "adEligible": bool,
+        "faq": list, "headings": list, "image": str, "reviewer": str,
+    }
+    invalid = [
+        field for field in set(required) | structured_types.keys()
+        if field in article and not isinstance(article[field], structured_types.get(field, str))
+    ]
+    for field, expected in (
+        ("sources", dict), ("checklist", str), ("relatedContent", str), ("faq", dict), ("headings", str),
+    ):
+        if isinstance(article.get(field), list) and not all(isinstance(item, expected) for item in article[field]):
+            invalid.append(field)
+    for field, keys in (("sources", ("id", "title", "publisher", "url")), ("faq", ("question", "answer"))):
+        if isinstance(article.get(field), list) and any(
+            isinstance(item, dict) and any(key in item and not isinstance(item[key], str) for key in keys)
+            for item in article[field]
+        ):
+            invalid.append(field)
+    if invalid:
+        return ValidationResult(
+            False, "rejected",
+            errors=["Invalid field types: " + ", ".join(sorted(set(invalid)))],
+            checks={"fieldTypes": False},
+        )
     missing = [field for field in required if article.get(field) in (None, "", [])]
     checks["requiredFields"] = not missing
     if missing:
@@ -539,6 +574,10 @@ def persist_candidate(
     run_id: str,
     dry_run: bool,
 ) -> dict[str, Any]:
+    if validation.checks.get("fieldTypes") is False:
+        summary = {"status": "rejected", "publicationMode": "rejected", "errors": validation.errors}
+        write_json(SUMMARY_PATH, summary)
+        return summary
     article["publicationMode"] = validation.publication_mode
     article["status"] = (
         "approved"
@@ -575,11 +614,11 @@ def persist_candidate(
 def fixture_article() -> dict[str, Any]:
     today = datetime.now(timezone.utc).date().isoformat()
     return {
-        "slug": "verify-meta-conversion-tracking-signals",
-        "title": "How to Verify Meta Conversion Tracking Signals",
+        "slug": "browser-server-event-reconciliation-checklist",
+        "title": "A Checklist for Reconciling Browser and Server Events",
         "metaTitle": "Verify Meta Conversion Tracking Signals | Technocrats Digimate",
         "metaDescription": "A practical verification process for checking Meta Pixel and Conversions API signals before changing campaign optimisation decisions.",
-        "primaryQuery": "verify meta conversion tracking signals",
+        "primaryQuery": "browser server event reconciliation checklist",
         "searchIntent": "informational troubleshooting",
         "category": "Tracking & Analytics",
         "author": "Gautam Punj",
@@ -672,10 +711,17 @@ def main() -> int:
         }
         write_json(SUMMARY_PATH, summary)
         print(json.dumps(summary, indent=2))
-        return 0
+        return 4
 
-    candidate = fixture_article() if args.fixture or not args.candidate else load_json(args.candidate, {})
+    try:
+        candidate = fixture_article() if args.fixture or not args.candidate else load_json(args.candidate)
+    except (OSError, ValueError):
+        candidate = None
     records = existing_articles() + pending_topics(args.pending_prs)
+    if not isinstance(candidate, dict):
+        write_json(SUMMARY_PATH, {"status": "rejected", "publicationMode": "rejected",
+                                  "errors": ["Expected one JSON article object."]})
+        return 2
     validation = validate_article(
         candidate,
         config,

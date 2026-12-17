@@ -1,3 +1,5 @@
+import json
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,6 +8,7 @@ from blog_pipeline import (
     fixture_article,
     load_json,
     publication_frequency,
+    pending_topics,
     validate_article,
 )
 
@@ -15,6 +18,28 @@ CONFIG = load_json(ROOT / "config" / "auto-blog.json", {})
 
 
 class BlogPipelineTests(unittest.TestCase):
+    def test_malformed_model_fields_are_rejected(self):
+        for field, value in (("slug", 123), ("sources", ["bad"]), ("checklist", [1])):
+            with self.subTest(field=field):
+                article = fixture_article()
+                article[field] = value
+                result = self.validate(article)
+                self.assertEqual(result.publication_mode, "rejected")
+                self.assertFalse(result.checks["fieldTypes"])
+
+    def test_pending_pr_uses_article_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "prs.json"
+            path.write_text(json.dumps([
+                {"title": "Unrelated", "headRefName": "fix/unrelated"},
+                {"title": "Auto blog: An audit", "headRefName": "automation/blog-7-1",
+                 "body": json.dumps({"slug": "an-audit", "targetQuery": "audit guide"})},
+            ]), encoding="utf-8")
+            records = pending_topics(path)
+        self.assertEqual(len(records), 1)
+        self.assertEqual((records[0]["title"], records[0]["slug"], records[0]["primaryQuery"]),
+                         ("An audit", "an-audit", "audit guide"))
+
     def validate(self, article, records=()):
         return validate_article(article, CONFIG, records, verify_urls=False)
 
