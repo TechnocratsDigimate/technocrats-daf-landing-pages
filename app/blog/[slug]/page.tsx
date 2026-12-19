@@ -5,6 +5,110 @@ import { getAllPosts, getCanonicalBlogPosts, getPostBySlug } from "@/lib/blog/po
 import { AiVisibilityPixel } from "@/components/ai-visibility/AiVisibilityPixel";
 import { AuditCta } from "@/components/ai-visibility/AuditCta";
 
+// A single editorial next step complements the automatically selected category cards.
+const nextSteps: Partial<Record<string, { href: string; label: string }>> = {
+  "meta-ads-cpl-rising-every-week-how-to-fix-it": {
+    "href": "/free-growth-audit",
+    "label": "Request a free review of your ads, landing page and follow-up"
+  },
+  "why-meta-ads-cpl-is-rising-and-how-to-fix-it": {
+    "href": "/qualified-inquiry-calculator",
+    "label": "Compare two campaigns by cost per qualified inquiry"
+  },
+  "seo-vs-aeo-vs-geo-agency-pricing": {
+    "href": "/tdx-ai-visibility-baseline.html",
+    "label": "Review the sample questions, source checks and limits of our AI visibility study"
+  },
+  "ai-tools-performance-marketers-2026": {
+    "href": "/products",
+    "label": "Check availability and pilot status for TDX marketing tools"
+  },
+  "ai-changing-meta-ads-2026-indian-marketers-guide": {
+    "href": "/courses/performance-marketing-implementation-program",
+    "label": "Review the four-week performance marketing implementation programme"
+  },
+  "free-ai-tools-replace-20000-rupees-marketing-stack": {
+    "href": "/free-google-ai-tool",
+    "label": "Explore the free Google AI marketing tools guide"
+  },
+  "google-ads-vs-meta-ads-lead-generation-india-2026": {
+    "href": "/blog/how-to-diagnose-google-ads-search-term-waste",
+    "label": "Check which Google Ads search terms are wasting budget"
+  },
+  "study-abroad-lead-generation-meta-ads-2026": {
+    "href": "/blog/free-ai-tools-replace-20000-marketing-stack",
+    "label": "Explore free AI tools for study abroad marketing"
+  },
+  "ai-content-creation-ads-2026-daily-tools": {
+    "href": "/blog/instagram-reels-ads-indian-businesses-hooks-formats-conversions",
+    "label": "Plan Reels ads for Indian audiences around conversion goals"
+  },
+  "real-estate-lead-generation-meta-ads-2026": {
+    "href": "/blog/meta-ad-leads-not-converting-lead-quality-fix",
+    "label": "Use conditional form questions to qualify Meta leads"
+  },
+  "meta-advantage-plus-2026-complete-guide": {
+    "href": "/blog/why-meta-ads-cpl-rising-every-week-how-to-fix",
+    "label": "Check why lead costs can rise even with steady click-through rates"
+  },
+  "whatsapp-marketing-automation-indian-service-businesses": {
+    "href": "/blog/free-ai-tools-replace-20000-marketing-stack-india",
+    "label": "Compare free tools for social posting and lead follow-up"
+  },
+  "meta-ads-real-estate-india-quality-leads": {
+    "href": "/blog/meta-ad-leads-dont-convert-lead-quality-fix",
+    "label": "Follow a Navi Mumbai property enquiry through to a site visit"
+  },
+  "meta-ads-lead-quality-problem-fix-india": {
+    "href": "/blog/meta-ads-lead-quality-problem-fix",
+    "label": "Run six checks on the quality of your Meta leads"
+  },
+  "meta-ad-lead-quality-problem-fix-india": {
+    "href": "/blog/meta-ad-leads-not-converting-fix-lead-quality",
+    "label": "Review lost and qualified Meta leads with your sales team"
+  },
+  "reduce-cpl-meta-ads-india-2026": {
+    "href": "/blog/meta-ads-cpl-rising-how-to-fix-it",
+    "label": "Diagnose a week-by-week rise in Meta lead costs"
+  },
+  "meta-ads-real-estate-india-quality-lead-generation": {
+    "href": "/blog/meta-ads-real-estate-india-quality-leads-system",
+    "label": "Compare homebuyer segments before allocating ad spend"
+  },
+  "meta-ad-lead-quality-problem-india": {
+    "href": "/blog/meta-ad-leads-dont-convert-fix-lead-quality",
+    "label": "Plan a WhatsApp follow-up sequence for qualified leads"
+  },
+  "whatsapp-marketing-automation-lead-nurturing-2026": {
+    "href": "/blog/free-ai-tools-replace-20000-month-marketing-stack",
+    "label": "Connect lead capture and follow-up with Tally, Make and HubSpot"
+  },
+  "meta-ads-lead-quality-problem-india": {
+    "href": "/blog/meta-ad-leads-quality-problem-fix",
+    "label": "Track cost per qualified Meta lead in your CRM"
+  },
+  "free-ai-tools-replace-20000-rupee-marketing-stack": {
+    "href": "/blog/free-ai-tools-replace-marketing-stack-india",
+    "label": "Compare free alternatives to a paid marketing tool stack"
+  },
+  "conversion-tracking-setup-meta-google-2026": {
+    "href": "/blog/why-meta-ads-cpl-rising-how-to-fix-it",
+    "label": "Check Meta Pixel and Conversions API reporting when lead costs rise"
+  },
+  "why-meta-ads-cpl-rising-and-how-to-fix-it": {
+    "href": "/blog/meta-ads-cpl-rising-every-week-how-to-fix",
+    "label": "Look for seasonal changes in Meta ad costs in India"
+  },
+  "instagram-reels-ads-indian-businesses-hooks-formats-converts": {
+    "href": "/blog/instagram-reels-ads-indian-businesses-hooks-formats",
+    "label": "Compare Reels hooks and ad formats for Indian businesses"
+  },
+  "google-performance-max-vs-search-2026": {
+    "href": "/blog/landing-page-conversion-optimization-2026",
+    "label": "Review landing page conversion checks before increasing campaign spend"
+  }
+};
+
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
@@ -216,6 +320,7 @@ export default async function BlogPostPage({ params }: Props) {
   const post = getPostBySlug(slug);
   if (!post) notFound();
 
+  const nextStep = nextSteps[slug];
   const isVisibility = post.category === "AI Visibility";
   const allPosts = getCanonicalBlogPosts();
   const related = allPosts.filter((p) => p.slug !== slug && p.category === post.category).slice(0, 3);
@@ -327,11 +432,19 @@ export default async function BlogPostPage({ params }: Props) {
           {renderContent(post.content)}
         </div>
 
+        {nextStep && (
+          <aside className="my-8 border-l-2 border-gold pl-5">
+            <Link href={nextStep.href} className="font-semibold text-gold underline underline-offset-4">
+              {nextStep.label}
+            </Link>
+          </aside>
+        )}
+
         {post.generationMethod && (
           <aside className="mt-10 rounded-xl border border-white/15 bg-white/[0.04] p-5 text-sm leading-6 text-slate-300">
             <strong className="text-white">AI-assisted content disclosure:</strong>{" "}
             {isVisibility && post.reviewer && post.reviewedOn
-              ? `Created with AI assistance. Editorially approved by ${post.reviewer} on ${new Date(`${post.reviewedOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. Claims remain bounded by the linked sources and disclosed measurement limits.`
+              ? `Created with AI assistance. Original edition approved by ${post.reviewer} on ${new Date(`${post.reviewedOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. Claims remain bounded by the linked sources and disclosed measurement limits.`
               : "This article was created with AI assistance and passed automated editorial, source, duplication and technical checks. Automated validation is not presented as human fact-checking."}
           </aside>
         )}

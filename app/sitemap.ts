@@ -4,6 +4,7 @@ import { getPublishedAiArticles } from "@/lib/ai-visibility-articles";
 
 const siteUrl = "https://technocratsdigimate.com";
 const lastModified = new Date("2026-06-07T00:00:00.000Z");
+const decemberReview = new Date("2026-12-19T00:00:00.000Z");
 const tdx2Modified = new Date("2026-12-11T00:00:00.000Z");
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -23,11 +24,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     { url: `${siteUrl}/`, lastModified: tdx2Modified, changeFrequency: "weekly" as const, priority: 1 },
-    { url: `${siteUrl}/free-growth-audit`, changeFrequency: "monthly" as const, priority: 0.95 },
-    { url: `${siteUrl}/qualified-inquiry-calculator`, changeFrequency: "monthly" as const, priority: 0.8 },
-    { url: `${siteUrl}/blog`, changeFrequency: "weekly" as const, priority: 0.9 },
+    { url: `${siteUrl}/free-growth-audit`, lastModified: decemberReview, changeFrequency: "monthly" as const, priority: 0.95 },
+    { url: `${siteUrl}/qualified-inquiry-calculator`, lastModified: decemberReview, changeFrequency: "monthly" as const, priority: 0.8 },
+    { url: `${siteUrl}/blog`, lastModified: decemberReview, changeFrequency: "weekly" as const, priority: 0.9 },
     ...["/ai-visibility", "/ai-visibility-pilot.html", "/ai-visibility-self-assessment.html"].map((path) => ({
-      url: `${siteUrl}${path}`, lastModified: new Date("2026-12-05T00:00:00Z"),
+      url: `${siteUrl}${path}`, lastModified: path === "/ai-visibility-pilot.html" ? decemberReview : new Date("2026-12-05T00:00:00Z"),
       changeFrequency: "monthly" as const, priority: 0.85,
     })),
     ...aiArticles,
@@ -45,7 +46,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       ["/about", 0.75],
     ].map(([path, priority]) => ({
       url: `${siteUrl}${path}`,
-      lastModified: tdx2Modified,
+      lastModified: path === "/products" ? decemberReview : tdx2Modified,
       changeFrequency: "monthly" as const,
       priority: priority as number,
     })),
@@ -54,7 +55,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteUrl}/courses/meta-ads-mastery-course`, lastModified, changeFrequency: "monthly" as const, priority: 0.8 },
     { url: `${siteUrl}/courses/performance-marketing-implementation-program`, lastModified, changeFrequency: "monthly" as const, priority: 0.8 },
     { url: `${siteUrl}/free-google-ai-tool`, lastModified, changeFrequency: "monthly" as const, priority: 0.8 },
-    { url: `${siteUrl}/resources`, lastModified, changeFrequency: "weekly" as const, priority: 0.8 },
+    { url: `${siteUrl}/resources`, lastModified: decemberReview, changeFrequency: "weekly" as const, priority: 0.8 },
     { url: `${siteUrl}/services/social-media-marketing`, lastModified: tdx2Modified, changeFrequency: "monthly" as const, priority: 0.8 },
     { url: `${siteUrl}/real-estate-growth-audit`, lastModified, changeFrequency: "monthly" as const, priority: 0.75 },
     { url: `${siteUrl}/study-abroad-growth-audit`, lastModified, changeFrequency: "monthly" as const, priority: 0.75 },
