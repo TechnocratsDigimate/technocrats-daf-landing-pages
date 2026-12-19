@@ -20,7 +20,7 @@ const page = `<!doctype html>
 <link rel="canonical" href="https://technocratsdigimate.com/qualified-inquiry-calculator">
 <title>Free Qualified Inquiry Calculator | Technocrats Digimate</title>
 <meta name="description" content="Compare two paid campaigns on cost per qualified inquiry, qualification rate and cost per attended call. A free calculator for marketing agency owners.">
-<link rel="stylesheet" href="/assets/inquiry/style.css?v=2"><script defer src="/assets/inquiry/measure.js?v=2"></script><script defer src="/assets/inquiry/app.js?v=3"></script>
+<link rel="stylesheet" href="/assets/inquiry/style.css?v=3"><script defer src="/assets/inquiry/measure.js?v=2"></script><script defer src="/assets/inquiry/app.js?v=3"></script>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
@@ -46,7 +46,7 @@ const page = `<!doctype html>
 <div id="accessStatus" role="status"></div>
 <section id="alternative" hidden aria-labelledby="waHeading">
 <button id="hideAlternative" class="close" aria-label="Dismiss WhatsApp option">×</button>
-<h3 id="waHeading">Prefer WhatsApp?</h3>
+<h2 id="waHeading">Prefer WhatsApp?</h2>
 ${wa ? "" : '<p>Start a chat with our team to ask for the calculator link. You choose whether to send the message.</p><a class="dark" href="https://wa.me/919467744000?text=Please%20share%20the%20Qualified%20Inquiry%20Calculator%20link." target="_blank" rel="noopener noreferrer" id="chat">Open WhatsApp ↗</a>'}
 <form id="wa" method="post" ${wa ? "" : "hidden"}>
 <label for="mobile">Mobile number with country code</label>

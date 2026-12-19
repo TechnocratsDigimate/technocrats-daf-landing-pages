@@ -17,7 +17,7 @@ type P = { name: string; status: Status; line: string; detail: string; price?: s
 const PRODUCTS: P[] = [
   { name: "AI Visibility Snapshot", division: "TDX AI Visibility", status: "Available", price: "Free", line: "Do AI assistants mention you?", detail: "One website, five buyer prompts, up to two AI platforms, competitors named, three priorities. Human-reviewed.", cta: ["Get the free snapshot", "/ai-visibility-pilot.html#request"] },
   { name: "AI Visibility Audit", division: "TDX AI Visibility", status: "Available", price: "US$99 one-time", line: "The full picture, in a PDF.", detail: "Ten buyer-intent questions, two or more AI platforms, up to three competitors, mentions versus citations, prioritised fixes.", cta: ["Order the audit", "https://tdxlive.technocratsdigimate.com/ai-visibility-audit?utm_source=technocratsdigimate&utm_medium=referral&utm_campaign=tdx2_products"] },
-  { name: "AI Visibility Pilot", division: "TDX AI Visibility", status: "Available", price: "From US$149", line: "Measure, fix, re-measure.", detail: "Paid pilots for businesses and agencies that want the fixes implemented and tracked over time.", cta: ["See pilot pricing", "/ai-visibility-pilot.html#pricing"] },
+  { name: "AI Visibility Diagnostic", division: "TDX AI Visibility", status: "Available", price: "US$149 one-time", line: "Investigate a specific visibility gap.", detail: "Agree on the questions, platforms, deliverables and timing before payment. Implementation and ongoing monitoring are scoped separately.", cta: ["See pilot pricing", "/ai-visibility-pilot.html#pricing"] },
   { name: "AI agents", division: "TDX Intelligence", status: "Pilot", line: "Assistants that qualify and answer.", detail: "Lead qualification, support and knowledge assistants with human review. Scoped per project.", cta: ["Request a demo", "/contact?journey=ai#start"] },
   { name: "Business automation", division: "TDX Intelligence", status: "Pilot", line: "Fewer manual hand-offs.", detail: "Lead routing, CRM updates, reporting and follow-up workflows, piloted on one process first.", cta: ["Request a demo", "/contact?journey=ai#start"] },
   { name: "TDX Automation Factory", division: "TDX Intelligence", status: "In development", line: "A library of proven automations.", detail: "Reusable, documented workflows for marketing and sales teams. Not available yet.", cta: ["Register interest", "/contact?journey=ai#start"] },
@@ -29,10 +29,10 @@ export default function ProductsPage() {
       <JsonLd data={breadcrumbLd([["Home", "/"], ["Products", "/products"]])} />
       <PageHero
         kicker="Products"
-        lead="Every product with its honest status: available today, in pilot, or in development."
+        lead="Start with a free visibility snapshot, order a fixed audit or agree on a tailored investigation. See which automation tools are accepting pilots."
         title={
           <>
-            Tools we build, <span className="t-serif text-tdx-ice">and use.</span>
+            TDX products for <span className="t-serif text-tdx-ice">AI visibility and automation</span>
           </>
         }
         tone="ice"

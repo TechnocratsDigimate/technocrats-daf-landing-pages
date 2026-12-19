@@ -256,7 +256,7 @@ export default function ResourcesPage() {
                 <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]">
                   {cat.icon}
                 </div>
-                <h3 className="font-semibold text-white">{cat.label}</h3>
+                <h2 className="font-semibold text-white">{cat.label}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-400">{cat.desc}</p>
                 <p className="mt-4 text-xs font-medium text-slate-600">{cat.count}</p>
               </div>
@@ -542,7 +542,7 @@ export default function ResourcesPage() {
           </div>
 
           <div className="mx-auto mt-8 flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-md border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
-            <span className="font-semibold text-slate-300">Useful service links:</span>
+            <span className="font-semibold text-slate-300">Services and free tools</span>
             <Link className="font-medium text-gold hover:text-gold-soft" href="/services/performance-marketing-lead-generation">
               Performance Marketing & Lead Generation
             </Link>
@@ -551,6 +551,18 @@ export default function ResourcesPage() {
             </Link>
             <Link className="font-medium text-gold hover:text-gold-soft" href="/free-growth-audit">
               Free Growth Audit
+            </Link>
+            <Link className="font-medium text-gold hover:text-gold-soft" href="/qualified-inquiry-calculator">
+              Qualified Inquiry Calculator
+            </Link>
+            <Link className="font-medium text-gold hover:text-gold-soft" href="/free-google-ai-tool">
+              Google AI Marketing Guide
+            </Link>
+            <Link className="font-medium text-gold hover:text-gold-soft" href="/real-estate-growth-audit">
+              Real Estate Lead Audit
+            </Link>
+            <Link className="font-medium text-gold hover:text-gold-soft" href="/study-abroad-growth-audit">
+              Study Abroad Lead Audit
             </Link>
           </div>
         </div>

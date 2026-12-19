@@ -167,11 +167,11 @@ export default function FreeGrowthAuditPage() {
           <div className="mx-auto max-w-2xl">
             <div className="mb-10 text-center">
               <Badge label="Free — No Obligation" variant="gold" />
-              <h2 className="mt-4 text-3xl font-semibold text-white md:text-4xl">
+              <h1 className="mt-4 text-3xl font-semibold text-white md:text-4xl">
                 Request Your Free Growth Audit
-              </h2>
+              </h1>
               <p className="mt-3 leading-7 text-slate-400">
-                Fill in the form below. Gautam reviews every application personally and confirms within 24 business hours.
+                Get a written review of your ads, landing page, tracking and follow-up, plus a 30-minute debrief. Gautam reviews each request and confirms within 24 business hours.
               </p>
             </div>
 
@@ -194,12 +194,12 @@ export default function FreeGrowthAuditPage() {
             <div>
               <Badge label="Free — No Obligation" variant="gold" />
 
-              <h1 className="mt-5 text-4xl font-semibold leading-tight text-white md:text-5xl lg:text-[3.25rem]">
+              <h2 className="mt-5 text-4xl font-semibold leading-tight text-white md:text-5xl lg:text-[3.25rem]">
                 Find Out Exactly{" "}
                 <span className="bg-gradient-to-r from-gold to-gold-soft bg-clip-text text-transparent">
                   Where Your Ad Spend Is Leaking
                 </span>
-              </h1>
+              </h2>
 
               <p className="mt-5 text-lg leading-8 text-slate-400">
                 We audit your Meta Ads, Google Ads, landing page, tracking, and WhatsApp follow-up. You get a written diagnosis and a 30-minute debrief call — before any conversation about working together.
