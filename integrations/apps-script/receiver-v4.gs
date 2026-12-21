@@ -273,6 +273,7 @@ function doPost(e) {
     const verdict = authenticate_(outer, auth, receiverEnv_(), Date.now());
     if (!verdict.ok) return refuse_(verdict.reason);
     const body = verdict.body;
+    if (body.funnelType === "scale_pdf_v1" && verdict.signed) return processScale_(body);
     const answers = body.answers || {};
     const utm = body.utm || {};
     const now = new Date();
