@@ -224,6 +224,10 @@ export default function ResourcesPage() {
               </Link>
             </div>
 
+            <p className="mt-6 text-slate-300">
+              Where should you focus first?{" "}
+              <a className="font-semibold text-gold underline underline-offset-4" href="/scale?src=resources">Take the free 5-minute SCALE™ diagnostic</a>
+            </p>
             {/* Quick stats */}
             <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
               {[

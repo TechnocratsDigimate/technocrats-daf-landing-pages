@@ -25,6 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${siteUrl}/`, lastModified: tdx2Modified, changeFrequency: "weekly" as const, priority: 1 },
     { url: `${siteUrl}/free-growth-audit`, lastModified: decemberReview, changeFrequency: "monthly" as const, priority: 0.95 },
+    { url: `${siteUrl}/scale`, lastModified: new Date("2026-12-21T00:00:00Z"), changeFrequency: "monthly" as const, priority: 0.85 },
     { url: `${siteUrl}/qualified-inquiry-calculator`, lastModified: decemberReview, changeFrequency: "monthly" as const, priority: 0.8 },
     { url: `${siteUrl}/blog`, lastModified: decemberReview, changeFrequency: "weekly" as const, priority: 0.9 },
     ...["/ai-visibility", "/ai-visibility-pilot.html", "/ai-visibility-self-assessment.html"].map((path) => ({
