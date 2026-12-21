@@ -17,9 +17,9 @@
     "auto-blog:dry-run": "node scripts/run-python.mjs scripts/blog_pipeline.py --fixture --dry-run --offline"
   },
   "dependencies": {
-    "@next/third-parties": "16.4.5",
+    "@next/third-parties": "16.5.3",
     "firebase": "12.15.0",
-    "next": "16.4.5",
+    "next": "16.5.3",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
@@ -33,7 +33,7 @@
     "@types/react-dom": "18.3.0",
     "autoprefixer": "10.4.19",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.5",
+    "eslint-config-next": "16.5.3",
     "postcss": "8.5.25",
     "tailwindcss": "3.4.4",
     "typescript": "5.5.3"
