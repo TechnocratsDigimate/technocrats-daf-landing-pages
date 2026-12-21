@@ -2,9 +2,9 @@ import {prepare} from '@/lib/scale/report.mjs'
 import {resolveDeployment,destinations} from '@/lib/site/deploy-env'
 import {receiverBody} from '@/lib/site/receiver-auth'
 
-const attempts=new Map()
-const reply=status=>Response.json({ok:status===200},{status,headers:{'Cache-Control':'no-store'}})
-export async function POST(req){
+const attempts=new Map<string, number>()
+const reply=(status:number)=>Response.json({ok:status===200},{status,headers:{'Cache-Control':'no-store'}})
+export async function POST(req:Request){
  const site=resolveDeployment(req.headers)
  if(!site.ok||site.env!=='production'||!['https://technocratsdigimate.com','https://www.technocratsdigimate.com'].includes(req.headers.get('origin')))return reply(403)
  if(!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||'')||Number(req.headers.get('content-length'))>2500)return reply(400)
@@ -33,7 +33,7 @@ export async function POST(req){
  }catch{return reply(503)}
 }
 
-export async function GET(req){
+export async function GET(req:Request){
  const site=resolveDeployment(req.headers)
  if(!site.ok||site.env!=='production')return reply(503)
  const dest=destinations(site.env)
