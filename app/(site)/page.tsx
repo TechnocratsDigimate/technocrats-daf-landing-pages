@@ -254,6 +254,13 @@ export default function HomePage() {
           <div data-tool="GrowthCalculator">
             <GrowthCalculator />
           </div>
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-6 border-t border-white/10 pt-8">
+            <div>
+              <h3 className="text-xl font-semibold text-white">Where are customers dropping out?</h3>
+              <p className="mt-2 max-w-xl text-tdx-mist">Score your business out of 100 and get three actions for the next 30 days. Free, about five minutes, no email required.</p>
+            </div>
+            <a href="/scale?src=home" className="btn btn-signal" data-cta-id="scale-home">Find my growth score →</a>
+          </div>
         </Container>
       </section>
 

@@ -66,6 +66,9 @@ export function SiteFooter() {
               <div key={col.title}>
                 <h2 className="t-kicker text-tdx-mute">{col.title}</h2>
                 <ul className="mt-4 space-y-1">
+                  {col.title === "Growth" && (
+                    <li><a className="link-u inline-flex min-h-9 items-center text-[14.5px] text-tdx-mist/85 hover:text-white" href="/scale?src=footer">Free SCALE™ diagnostic</a></li>
+                  )}
                   {col.links.map(([label, href]) => (
                     <li key={href}>
                       <Link className="link-u inline-flex min-h-9 items-center text-[14.5px] text-tdx-mist/85 hover:text-white" href={href}>
