@@ -20,7 +20,7 @@ const page = `<!doctype html>
 <link rel="canonical" href="https://technocratsdigimate.com/qualified-inquiry-calculator">
 <title>Free Qualified Inquiry Calculator | Technocrats Digimate</title>
 <meta name="description" content="Compare two paid campaigns on cost per qualified inquiry, qualification rate and cost per attended call. A free calculator for marketing agency owners.">
-<link rel="stylesheet" href="/assets/inquiry/style.css?v=3"><script defer src="/assets/inquiry/measure.js?v=2"></script><script defer src="/assets/inquiry/app.js?v=3"></script>
+<link rel="stylesheet" href="/assets/inquiry/style.css?v=4"><script defer src="/assets/inquiry/measure.js?v=3"></script><script defer src="/assets/inquiry/app.js?v=4"></script>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
@@ -40,9 +40,9 @@ const page = `<!doctype html>
 <div class="eyebrow"><svg><use href="#calc"/></svg>Free qualified inquiry calculator</div>
 <h1>Which campaign<br>brings you<br><em>better leads?</em></h1>
 <p class="lead">Compare two ad campaigns to see what your agency pays per qualified inquiry and attended sales call.</p>
-<div class="start"><button id="openGate" class="red">Get free calculator <svg><use href="#arrow"/></svg></button>
+<div class="start"><button id="openGate" class="red">Compare my campaigns <svg><use href="#arrow"/></svg></button>
 <button class="later" id="later" ${email ? "" : "hidden"}>Email me a reminder</button></div>
-<div class="fine"><svg><use href="#lock"/></svg>Your campaign numbers stay in your browser.</div>
+<div class="fine"><svg><use href="#lock"/></svg>No email required. Your numbers stay in this browser.</div>
 <div id="accessStatus" role="status"></div>
 <section id="alternative" hidden aria-labelledby="waHeading">
 <button id="hideAlternative" class="close" aria-label="Dismiss WhatsApp option">×</button>
@@ -85,9 +85,13 @@ ${wa ? "" : '<p>Start a chat with our team to ask for the calculator link. You c
 <div class="eyebrow"><svg><use href="#calc"/></svg>Qualified inquiry calculator</div>
 <h2>Compare <em>your campaigns.</em></h2>
 <p>Use the same dates and qualification rules. Count each prospect once. All dollar amounts are USD.</p>
-<div class="controls"><button class="dark" id="clear">Enter my numbers</button><button id="sample">Load example</button><button id="print">Print / PDF</button><strong id="state"></strong></div>
+<div class="controls"><button class="dark" id="clear">Clear numbers</button><button id="sample">Load example</button><button id="print">Print / PDF</button><strong id="state"></strong></div>
 <div id="cards"></div>
-<div class="results" aria-live="polite"><h3 id="headline"></h3><p id="note"></p><a class="book red" href="https://calendly.com/punj-sunny/new-meeting" target="_blank" rel="noopener noreferrer">Book a discovery call <svg><use href="#up"/></svg></a></div>
+<div class="results" aria-live="polite"><h3 id="headline"></h3><p id="note"></p><div id="nextSteps" hidden>
+<button class="red" id="planButton">Get my action plan</button>
+<p id="planInfo">Optional · Enter a work email to see your next steps here.</p>
+<section id="plan" hidden tabindex="-1"><h3>Your next steps</h3><p id="advice"></p><p>Before moving budget, compare the cost per signed client for the same dates. Use Print / PDF to keep this plan.</p></section>
+</div><a class="book red" href="https://calendly.com/punj-sunny/new-meeting" target="_blank" rel="noopener noreferrer">Book a discovery call <svg><use href="#up"/></svg></a></div>
 </section>
 <section class="features"><div class="wrap thirds">
 <div><svg><use href="#goal"/></svg><div><h3>Cost per qualified inquiry</h3><p>See what you pay for a prospect who fits your agency.</p></div></div>
@@ -104,8 +108,8 @@ ${wa ? "" : '<p>Start a chat with our team to ask for the calculator link. You c
 <section id="faq" class="wrap info"><h2>Common <em>questions</em></h2><div>
 <details><summary>What counts as a qualified inquiry?</summary><p>Choose a service need, a minimum agency fee and a realistic start window. Count someone as qualified when all three are confirmed. Keep pending inquiries in the total and update your comparison after follow-up.</p></details>
 <details><summary>How do you calculate the costs?</summary><p>Divide media spend by total inquiries, qualified inquiries or qualified attendees for each cost. Qualification rate is qualified inquiries divided by all inquiries. A dash means the denominator is zero or a value is missing.</p></details>
-<details><summary>Is the calculator free?</summary><p>Yes. Enter your work email for instant access on this page${email ? " and one email with the calculator link" : ""}. No payment details, ad account connection or discovery call required. Print your results or save them as a PDF before closing the tab.</p></details>
-<details><summary>What happens to my data?</summary><p>Technocrats Digimate records your email and the name of this tool in our CRM when you request access. The figures you enter stay in your browser. Calendly collects booking details only if you choose to schedule a call. You aren't signed up for a newsletter.</p></details>
+<details><summary>Is the calculator free?</summary><p>Yes. Compare campaigns and print results without an email. A work email unlocks an optional action plan on this page. No payment details, ad account connection or discovery call required. Print your results or save them as a PDF before closing the tab.</p></details>
+<details><summary>What happens to my data?</summary><p>Technocrats Digimate records your email and the name of this tool in our CRM when you request a plan. The figures you enter stay in your browser. Calendly collects booking details only if you choose to schedule a call. You aren't signed up for a newsletter.</p></details>
 <details><summary>How do I book a discovery call?</summary><p>Choose a time for a 15-minute Zoom call on Calendly and complete the booking there. Calendly will confirm your appointment. Your calculator figures stay private.</p></details>
 </div></section>
 </main>
@@ -113,15 +117,15 @@ ${wa ? "" : '<p>Start a chat with our team to ask for the calculator link. You c
 <dialog id="signup" aria-labelledby="signupTitle">
 <button class="close" id="closeGate" aria-label="Close calculator form">×</button>
 <div class="kicker">Qualified inquiry calculator</div>
-<h3 id="signupTitle">Get your calculator</h3><p id="instructions"></p>
+<h3 id="signupTitle">Get your action plan</h3><p id="instructions"></p>
 <form id="gate" method="post">
 <label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@youragency.com" maxlength="254" required>
-<button class="red" id="submitEmail">Open calculator</button><p class="error" role="alert"></p>
+<button class="red" id="submitEmail">Show my plan</button><p class="error" role="alert"></p>
 </form>
 <button class="later" id="switchMode" ${email ? "" : "hidden"}>Email me a reminder instead</button></dialog>
 <section hidden id="cookies" aria-label="Optional measurement"><div class="wrap">
 <p>Allow Google and Meta to measure visits and conversions? If you agree, Meta may also receive a hashed email for matching. The calculator works either way.</p>
 <div><button id="deny">Decline</button><button id="allow">Accept</button></div></div></section>
-<dialog id="policy" aria-labelledby="policyTitle"><button class="close" aria-label="Close">×</button><h3 id="policyTitle">Privacy &amp; data use</h3><p>Technocrats Digimate stores your email, the time of your request and the tool name in our CRM. We include campaign tags only with analytics consent. These help us record access and understand which campaigns attract inquiries. ${email ? "Access includes one confirmation email. We send a reminder only if you request one and have not submitted with the same email before it is due." : ""} ${wa ? "We record your phone number and share it with Wati to send the one WhatsApp message you request." : "Opening WhatsApp takes you to a separate service. You choose whether to message our team."} No newsletter signup.</p><p>Booking opens Calendly in a new tab. We do not prefill it with your email or results. We do not receive the campaign figures you enter. Your browser remembers calculator access in this tab. Close the tab to end the session. Change optional ad measurement at any time under Cookie choices.</p></dialog>
+<dialog id="policy" aria-labelledby="policyTitle"><button class="close" aria-label="Close">×</button><h3 id="policyTitle">Privacy &amp; data use</h3><p>Technocrats Digimate stores your email, the time of your request and the tool name in our CRM. We include campaign tags only with analytics consent. These help us record access and understand which campaigns attract inquiries. ${email ? "Plan access includes one confirmation email. We send a reminder only if you request one and have not submitted with the same email before it is due." : ""} ${wa ? "We record your phone number and share it with Wati to send the one WhatsApp message you request." : "Opening WhatsApp takes you to a separate service. You choose whether to message our team."} No newsletter signup.</p><p>Booking opens Calendly in a new tab. We do not prefill it with your email or results. We do not receive the campaign figures you enter. Your browser remembers calculator access in this tab. Close the tab to end the session. Change optional ad measurement at any time under Cookie choices.</p></dialog>
 <noscript>Please enable JavaScript to use the calculator.</noscript>
 </body></html>`;

@@ -114,3 +114,6 @@ body:has(#cookies:not([hidden])){padding-bottom:135px}
 
 [hidden]{display:none!important}
 #chat{display:inline-flex;padding:12px 20px;border-radius:12px;margin-top:12px}
+.results .book{background:transparent;border:1px solid currentColor}
+#planButton{max-width:100%}
+@media print{#planButton,#planInfo{display:none!important}}

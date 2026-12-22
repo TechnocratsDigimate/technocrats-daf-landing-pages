@@ -26,8 +26,23 @@ function calc(n){
  out.innerHTML='<small>Cost per qualified inquiry</small><b>'+money(cost)+'</b>'+row('Qualification rate',pct(rate))+'<div class="bar"><div style="width:'+(100*rate)+'%"></div></div>'+row('Cost per inquiry',money(raw))+row('Cost per attended call',money(held));
  return {cost,raw,held};
 }
+let example=false, started=false, completed=false, registered=false;
 function update(){
  let [a,b]=names.map(calc);
+ const ready=Boolean(a&&b&&!example);
+ $('nextSteps').hidden=!ready;
+ $('plan').hidden=!registered;
+ $('planInfo').hidden=$('planButton').hidden=registered;
+ if(ready){
+  if(!completed){completed=true;window.tdxMeasure?.('calculator_complete')}
+  $('advice').textContent=[a,b].map((v,i)=>{
+   const prefix='Campaign '+names[i]+' — ';
+   if(!v.raw)return prefix+'Check the landing page and test the inquiry form before buying more clicks.';
+   if(!v.cost)return prefix+'Review rejected inquiries and include the most common disqualifier in the ad.';
+   if(!v.held)return prefix+'Check response times and offer qualified prospects a specific meeting slot.';
+   return prefix+'At '+money(v.held)+' per attended call, a 25% close rate would mean '+money(4*v.held)+' in ad spend per client. Check this against your actual close rate.';
+  }).join(' ');
+ }
  function say(h,p){$('headline').textContent=h;$('note').textContent=p}
  if(!a||!b)return say('Complete both campaigns to compare.','A dash means there is no cost or rate to report yet.');
  if(!a.cost||!b.cost)return say((!a.cost&&!b.cost?'Neither campaign has a':'Campaign '+(!a.cost?'A':'B')+' has no')+' qualified inquiry yet.','A zero count leaves the cost undefined. Review targeting and pending inquiries before comparing campaigns.');
@@ -40,11 +55,19 @@ function update(){
  say('Campaign '+w+' costs '+money(Math.abs(diff)/100)+' less per qualified inquiry.',intro+advice);
 }
 function load(useSample){
+ example=useSample;
  names.forEach((n,j)=>labels.forEach((_,i)=>$(n+i).value=useSample?sample[j][i]:''));
  $('state').textContent=useSample?'Illustrative example · USD':'Your numbers · USD';update();
 }
 $('clear').onclick=()=>{load(false);$('A0').focus()};$('sample').onclick=()=>load(true);
-$('cards').addEventListener('input',()=>{$('state').textContent='Edited values · USD';update()});load(true);
+$('cards').addEventListener('input',e=>{
+ if(example){
+  example=false;
+  for(const field of $('cards').querySelectorAll('input'))if(field!==e.target)field.value='';
+ }
+ if(!started&&e.target.value!==''){started=true;window.tdxMeasure?.('calculator_start')}
+ $('state').textContent='Your numbers · USD';update();
+});load(false);
 
 function showExample(fit){
  const chart=$('chart');
@@ -76,7 +99,7 @@ function unlock(scroll){
  $('tool').hidden=false;
  if(scroll){$('tool').focus({preventScroll:true});window.scrollTo(0,0)}
 }
-try{if(sessionStorage.getItem('tdxCalc')==='yes') unlock(false)}catch{}
+try{if(sessionStorage.getItem('tdxPlan')==='yes'){registered=true;unlock(false)}}catch{}
 
 $('privacy').onclick=()=>$('policy').showModal();
 document.querySelector('#policy .close').onclick=()=>$('policy').close();
@@ -96,27 +119,30 @@ async function requestId(kind,contact){
 function setMode(next){
  mode=next;
  const later=next==='reminder';
- $('signupTitle').textContent=later?'Remind me in one hour':'Get your calculator';
+ $('signupTitle').textContent=later?'Remind me in one hour':'Get your action plan';
  $('instructions').textContent=later?
   'We’ll send one reminder in about an hour. Submit with this email before then and we’ll skip it.':
-  $('later').hidden?'Enter your work email for instant access. No newsletter signup.':'Open the calculator now and get one email with a link for later. No newsletter signup.';
- $('submitEmail').textContent=later?'Email me one reminder':'Open calculator';
- $('switchMode').textContent=later?'Open the calculator now':'Email me a reminder instead';
+  $('later').hidden?'We save your work email to unlock your plan here. Your figures stay in your browser. No newsletter.':'We save your work email to show your plan here and send one calculator link. No newsletter.';
+ $('submitEmail').textContent=later?'Email me one reminder':'Show my plan';
+ $('switchMode').textContent=later?'Compare without email':'Email me a reminder instead';
  $('gate').querySelector('.error').textContent='';
 }
 function openGate(kind){
  $('alternative').hidden=true;
  setMode(kind);
+ $('switchMode').hidden=kind!=='reminder';
  signup.showModal();
  $('email').focus();
  window.tdxMeasure?.('form_start');
 }
-$('openGate').onclick=()=>openGate('access');
+$('openGate').onclick=()=>unlock(true);
+$('planButton').onclick=()=>openGate('access');
 $('later').onclick=()=>openGate('reminder');
-$('switchMode').onclick=()=>setMode(mode==='access'?'reminder':'access');
-$('compare').onclick=e=>{if($('tool').hidden){e.preventDefault();openGate('access')}};
+$('switchMode').onclick=()=>{signup.close();unlock(true)};
+$('compare').onclick=e=>{if($('tool').hidden){e.preventDefault();unlock(true)}};
 $('closeGate').onclick=()=>{
  signup.close();
+ if(!$('tool').hidden){window.tdxMeasure?.('form_dismiss');return}
  $('alternative').hidden=false;
  $('alternative').scrollIntoView({block:'nearest'});
  $('hideAlternative').focus({preventScroll:true});
@@ -165,8 +191,8 @@ async function submit(kind,form){
    if(kind==='reminder'){
     $('accessStatus').textContent='Reminder requested. If you open the calculator with the same email in the next hour, we’ll skip it.';
    }else{
-    try{sessionStorage.setItem('tdxCalc','yes')}catch{}
-    unlock(true);
+    try{sessionStorage.setItem('tdxPlan','yes')}catch{}
+    registered=true;update();$('plan').focus();
    }
   }
  }catch{
