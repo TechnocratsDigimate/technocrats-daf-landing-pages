@@ -505,3 +505,6 @@ test("/api/leads: every funnel stages providers before the receiver call and rel
   assert.match(s, /await deliverOnce\(eventKey, deliver\)/);
   assert.match(s, /webhookPayload = \{ \.\.\.payload, requestId, integrationStatus \}/, "every funnel carries a durable request id");
 });
+
+import "./tests/calculator-viewport.test.mjs";
+import "./tests/calculator-tracking.test.mjs";
