@@ -54,6 +54,7 @@
   if(id)tracked.add(id);
   try{
    tag('event',name,{send_to:analytics,form_name:'qualified_inquiry_calculator'});
+   if(name==='calculator_start'||name==='calculator_complete')window.fbq('trackCustom',name);
    if(name==='generate_lead'&&id){
     // Ads imports the scoped GA4 key event. A second direct tag would double count.
     window.fbq('track','Lead',{content_name:'Qualified Inquiry Calculator'},{eventID:id});
