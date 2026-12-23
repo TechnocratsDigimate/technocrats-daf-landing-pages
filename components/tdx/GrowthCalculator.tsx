@@ -25,6 +25,9 @@ export function GrowthCalculator() {
   const [v, setV] = useState({ ...PRESETS.USD });
   const [lift, setLift] = useState(25);
   const [tracked, setTracked] = useState(false);
+  // Completion means the visitor replaced all four placeholder inputs; sent once per page view.
+  const [inputsSet, setInputsSet] = useState<string[]>([]);
+  const [completed, setCompleted] = useState(false);
   const p = PRESETS[cur];
 
   const touch = () => {
@@ -35,6 +38,12 @@ export function GrowthCalculator() {
   };
   const upd = (k: "spend" | "cpl" | "closeRate" | "dealValue") => (n: number) => {
     touch();
+    const next = inputsSet.includes(k) ? inputsSet : [...inputsSet, k];
+    if (next !== inputsSet) setInputsSet(next);
+    if (next.length === 4 && !completed) {
+      setCompleted(true);
+      tdxTrack("tdx_calculator_complete", { currency: cur });
+    }
     setV((x) => ({ ...x, [k]: n }));
   };
 
@@ -53,7 +62,7 @@ export function GrowthCalculator() {
             <select
               className="t-mono min-h-11 rounded-full border border-white/15 bg-tdx-ink px-3 text-[13px] text-white"
               id={`${uid}-cur`}
-              onChange={(e) => { const c = e.target.value as Cur; setCur(c); setV({ ...PRESETS[c] }); tdxTrack("tdx_calculator_currency", { currency: c }); }}
+              onChange={(e) => { const c = e.target.value as Cur; setCur(c); setV({ ...PRESETS[c] }); setInputsSet([]); tdxTrack("tdx_calculator_currency", { currency: c }); }}
               value={cur}
             >
               {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
