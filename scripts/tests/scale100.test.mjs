@@ -26,4 +26,18 @@ assert(!JSON.stringify(events).includes(state.n))
 assert.equal(env('scale100analytics=yes; td_tracking_consent=rejected').window.dataLayer,undefined)
 assert.equal(env('scale100analytics=yes','?qa=1').window.dataLayer,undefined)
 assert.equal(env('scale100analytics=yes','?src=email@example.org').window.dataLayer.at(-1)[2].scale_source,'direct')
-console.log('Consent, QA, sample, partial, deduplication and source allowlist passed')
+for(const [source,medium] of Object.entries({facebook:'organic_social',instagram:'organic_social',youtube:'organic_video',x:'organic_social',reddit:'community',quora:'community',substack:'newsletter',partner:'referral',email:'email',whatsapp:'messaging',directory:'referral',linkedin:'organic_social'})){
+ const e=env('scale100analytics=yes','?src='+source+'&utm_source='+source+'&utm_medium=unsafe&utm_campaign=tdx_global_organic')
+ const config=e.window.dataLayer.find(v=>v[0]==='config')[2]
+ assert.equal(config.campaign_name,'tdx_global_organic')
+ assert.equal(config.campaign_source,source)
+ assert.equal(config.campaign_medium,medium)
+ assert.equal(e.window.dataLayer.at(-1)[2].scale_source,source)
+ assert.equal(e.window.dataLayer.at(-1)[2].campaign_name,'tdx_global_organic')
+}
+const invalid=env('scale100analytics=yes','?src=private@example.com&utm_campaign=tdx_global_organic').window.dataLayer
+assert.equal(invalid.at(-1)[2].scale_source,'direct')
+assert(!JSON.stringify(invalid).includes('private@example.com'))
+assert.equal(env('scale100analytics=yes','?src=linkedin&utm_campaign=private@example.com').window.dataLayer.at(-1)[2].campaign_name,'scale100')
+assert.equal(env('scale100analytics=yes','?src=facebook&utm_campaign=tdx_global_organic&qa=1').window.dataLayer,undefined)
+console.log('Consent, QA, sample, partial, deduplication, legacy and global campaign source allowlists passed')
