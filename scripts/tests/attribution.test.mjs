@@ -190,3 +190,25 @@ test("payment attribution is added only after the signature check and never awai
   assert.ok(s.indexOf("readAttribution(request") > s.indexOf("Payment verification failed"));
   assert.doesNotMatch(s, /await logPurchase/);
 });
+
+test("team devices are labelled for the GA4 internal filter; visitors never are", () => {
+  const code = readFileSync(new URL("../../public/assets/td-attribution.js", import.meta.url), "utf8");
+  function visit(search, cookies = "") {
+    const jarMap = new Map(cookies ? cookies.split("; ").map((c) => c.split("=")) : []);
+    const window = { addEventListener() {} };
+    const document = { referrer: "", readyState: "loading", addEventListener() {}, get cookie() { return [...jarMap].map((c) => c.join("=")).join("; "); },
+      set cookie(v) { const [k, val] = v.split(";")[0].split("="); if (/Max-Age=0/.test(v)) jarMap.delete(k); else jarMap.set(k, val); } };
+    let url = "";
+    runInNewContext(code, { window, document, location: { search, hostname: "technocratsdigimate.com", pathname: "/scale", protocol: "https:", hash: "" },
+      history: { state: null, replaceState: (_, __, u) => { url = u; } }, URL, URLSearchParams, setTimeout });
+    return { layer: Array.from(window.dataLayer || [], (a) => JSON.stringify([...a])), cookie: document.cookie, url };
+  }
+  const set = '["set",{"traffic_type":"internal"}]';
+  assert.deepEqual(visit("").layer, []);
+  assert.deepEqual(visit("?tdx_device=true").layer, []);
+  const on = visit("?src=home&tdx_device=internal");
+  assert.deepEqual([on.layer, on.cookie, on.url], [[set], "td_internal=1", "/scale?src=home"]);
+  assert.deepEqual(visit("", "td_internal=1").layer, [set]);
+  const off = visit("?tdx_device=visitor", "td_internal=1");
+  assert.deepEqual([off.layer, off.cookie], [[], ""]);
+});
