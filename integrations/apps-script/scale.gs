@@ -9,6 +9,11 @@ function scaleTab_(){
   if(!tab||tab.getRange(1,1,1,16).getValues()[0].join('|')!==headers.join('|'))throw Error('Check SCALE headers');
   return tab;
 }
+// Signed by the website and re-checked here: plain text only, so it can never be read as a formula.
+function scaleSource_(v){
+  const s=typeof v==='string'&&/^[A-Za-z0-9 _.|:~()[\]&,/+-]{1,400}$/.test(v)?v:'';
+  return '/scale'+(s?' | '+s:'');
+}
 function doGet(e){
   try{
     if(e.parameter.scale==='ready'){authConfig_();scaleTab_();return scaleReply_('scale_pdf_v1');}
@@ -38,7 +43,7 @@ function processScale_(p){
     const company=String(p.business||'').replace(/[\r\n\t]/g,' ').trim().slice(0,70);
     const clean=/^[=+@-]/.test(company)?"'"+company:company;
     const stamp=new Date().toISOString();
-    tab.getRange(row,1,1,16).setValues([[p.requestId,stamp,p.email,clean,p.goal,p.total].concat(p.scores,['One PDF only v1','NO','PENDING',stamp,'/scale'])]);
+    tab.getRange(row,1,1,16).setValues([[p.requestId,stamp,p.email,clean,p.goal,p.total].concat(p.scores,['One PDF only v1','NO','PENDING',stamp,scaleSource_(p.source)])]);
     SpreadsheetApp.flush();
     const status=s=>{tab.getRange(row,14,1,2).setValues([[s,new Date().toISOString()]]);SpreadsheetApp.flush();};
     if(MailApp.getRemainingDailyQuota()<2){status('QUOTA HOLD');return scaleReply_('limited');}

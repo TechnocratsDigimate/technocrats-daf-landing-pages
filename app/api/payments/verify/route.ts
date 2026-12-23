@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { logPurchase } from "@/lib/site/purchase-log";
+import { readAttribution, utmFromAttribution } from "@/lib/site/attribution";
 
 export async function POST(request: NextRequest) {
   const body = await request.json() as {
@@ -37,7 +38,12 @@ export async function POST(request: NextRequest) {
   // Purchase log (after verification; never changes the payment response). The log is signed for this
   // deployment's receiver and delivered through the durable outbox: retried after failures and restarts,
   // and keyed by the payment id, so a repeated verification or a re-send stores one row only.
+  // The consented source is added to the same row; it cannot affect the payment.
+  const attribution = readAttribution(request.cookies);
   logPurchase(request, {
+    pagePath: /^[a-z0-9-]{1,80}$/.test(slug ?? "") ? `/courses/${slug}` : "/courses",
+    utm: utmFromAttribution(attribution) ?? {},
+    answers: { attribution: JSON.stringify(attribution) },
     type: "purchase",
     slug,
     name,

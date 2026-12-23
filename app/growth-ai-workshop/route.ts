@@ -6,13 +6,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI Growth Operator Workshop — Gautam Punj</title>
 <meta name="description" content="Learn to build real AI marketing systems with Claude. Live workshop by Gautam Punj — India's AI-Augmented Growth Operator. Limited seats.">
-<!-- Google Tag Manager -->
-<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-T55Z3JH6');</script>
-<!-- End Google Tag Manager -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -855,13 +848,17 @@ footer .footer-brand {
 }
 .center { text-align: center; }
 .center .red-rule { margin: 10px auto 24px; }
+/* ── PRIVACY CHOICES ── */
+.td-consent { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 1000; max-width: 720px; margin: 0 auto; padding: 16px 18px; background: #fff; color: var(--ink); border: 1px solid var(--cgrey); border-radius: 14px; box-shadow: 0 16px 50px rgba(4,14,24,.18); font-size: 14px; line-height: 1.5; }
+.td-consent[hidden] { display: none; }
+.td-consent p { margin: 0 0 12px; }
+.td-consent a { color: var(--ink); }
+.td-consent div { display: flex; gap: 10px; flex-wrap: wrap; }
+.td-consent button { min-height: 44px; padding: 10px 18px; border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.td-consent-settings { margin-top: 10px; min-height: 44px; background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 </style>
 </head>
 <body>
-<!-- Google Tag Manager (noscript) -->
-<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-T55Z3JH6"
-height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-<!-- End Google Tag Manager (noscript) -->
 
 <!-- ANNOUNCEMENT BAR -->
 <div class="announce-bar">
@@ -1310,7 +1307,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   </div>
   <p>Digital-first growth systems. Always one step ahead.</p>
   <p style="margin-top: 6px;">© 2026 Technocrats Digimate Pvt. Ltd. · All rights reserved</p>
+  <button type="button" class="td-consent-settings" id="td-consent-settings">Cookie preferences</button>
 </footer>
+
+<section class="td-consent" id="td-consent" role="region" aria-label="Your privacy choices" hidden>
+  <p><strong>Your privacy choices.</strong> Optional analytics and advertising scripts stay off unless you accept. <a href="/privacy-policy">Privacy policy</a></p>
+  <div><button type="button" data-consent="accepted">Accept all optional</button><button type="button" data-consent="rejected">Reject all optional</button></div>
+</section>
+<script src="/assets/td-attribution.js?v=1"></script>
+<script src="/assets/td-gtm-consent.js?v=1"></script>
 
 <script>
 // ── RESPONSIVE REGISTER SECTION ──

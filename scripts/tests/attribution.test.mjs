@@ -167,3 +167,26 @@ test("HubSpot refusing the attribution fields never loses or duplicates the lead
   outbox.__resetOutbox();
   if (previous === undefined) delete process.env.TDX_LEDGER_DIR; else process.env.TDX_LEDGER_DIR = previous;
 });
+
+test("SCALE source line is short, plain text and honest about missing consent", async () => {
+  const { attributionSummary } = await import("../../lib/site/attribution.ts");
+  assert.equal(attributionSummary({ status: "no_consent" }), "source not recorded (no consent)");
+  const line = attributionSummary(readAttribution(jar({ td_tracking_consent: "accepted", td_attribution: cookie(saved) })));
+  assert.equal(line, "last: paid / google | first: organic / linkedin / a");
+  const env = {};
+  runInNewContext(readFileSync(new URL("../../integrations/apps-script/scale.gs", import.meta.url), "utf8") + ";out={ok:scaleSource_(x),none:scaleSource_(undefined),bad:scaleSource_('=1+1<')}", Object.assign(env, { x: line, out: null }));
+  assert.equal(env.out.ok, "/scale | " + line);
+  assert.deepEqual([env.out.none, env.out.bad], ["/scale", "/scale"]);
+});
+
+test("workshop page has no tag manager code of its own; it loads only through the consent script", () => {
+  const page = readFileSync(new URL("../../app/growth-ai-workshop/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /googletagmanager|gtm\.start|GTM-/);
+  assert.match(page, /td-gtm-consent\.js/);
+});
+
+test("payment attribution is added only after the signature check and never awaited", () => {
+  const s = readFileSync(new URL("../../app/api/payments/verify/route.ts", import.meta.url), "utf8");
+  assert.ok(s.indexOf("readAttribution(request") > s.indexOf("Payment verification failed"));
+  assert.doesNotMatch(s, /await logPurchase/);
+});
