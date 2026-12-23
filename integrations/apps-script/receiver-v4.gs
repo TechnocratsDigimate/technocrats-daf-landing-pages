@@ -220,6 +220,38 @@ function requestAlreadyStored_(sheet, requestId) {
   return false;
 }
 
+// ── Phone-only leads (no email) ──
+// HubSpot matches form submissions by email only, so the website asks here before creating a contact. The same
+// person means the same full number AND the same name: people sharing a phone stay separate, and a lead without
+// a name is never matched. Only rows the website tagged ":email" or ":phone" (sent to HubSpot) count.
+function phoneKey_(phone, name) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  const who = String(name || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  return digits.length >= 8 && who.length >= 2 ? digits + "|" + who : "";
+}
+
+function hasCrmContact_(sheet, phone, name) {
+  const key = phoneKey_(phone, name);
+  const last = sheet.getLastRow();
+  if (!key || last < 2) return false;
+  const n = Math.min(REQUEST_ID_SCAN_ROWS, last - 1), first = last - n + 1;
+  const status = sheet.getRange(first, INTEGRATION_STATUS_COLUMN, n, 1).getValues();
+  const people = sheet.getRange(first, 3, n, 2).getValues();       // C name, D phone
+  for (let i = n - 1; i >= 0; i--)
+    if (/^queued:(email|phone)$/.test(String(status[i][0])) && phoneKey_(people[i][1], people[i][0]) === key) return true;
+  return false;
+}
+
+// A retry must get the answer its first attempt got.
+function storedAsLinked_(sheet, requestId) {
+  const last = sheet.getLastRow();
+  if (last < 2) return false;
+  const n = Math.min(REQUEST_ID_SCAN_ROWS, last - 1);
+  const rows = sheet.getRange(last - n + 1, REQUEST_ID_COLUMN, n, 4).getValues();   // AG–AJ
+  for (let i = n - 1; i >= 0; i--) if (String(rows[i][0]) === requestId) return String(rows[i][3]) === "linked:phone";
+  return false;
+}
+
 // QA classification never comes from UTM parameters or the email address: anyone can set those, and a
 // genuine enquiry must never be suppressed by them. Every staging request is QA. In production a lead is QA
 // only when the website's server marked it after verifying the operator's QA key (qaClass "verified"), and only
@@ -290,9 +322,12 @@ function doPost(e) {
       cache.put("nonce:" + verdict.nonce, "1", AUTH_NONCE_TTL_SECONDS);
     }
     const requestId = validRequestId_(body.requestId) ? String(body.requestId) : "";
+    const phoneOnly = /:phone$/.test(String(body.integrationStatus || "")) && !body.email;
     if (requestId && requestAlreadyStored_(sheet, requestId)) {
+      const known = { success: true, duplicate: true, message: "Lead already stored" };
+      if (phoneOnly && storedAsLinked_(sheet, requestId)) known.crm = "linked";
       lock.releaseLock(); locked = false;
-      return ContentService.createTextOutput(JSON.stringify({ success: true, duplicate: true, message: "Lead already stored" }))
+      return ContentService.createTextOutput(JSON.stringify(known))
         .setMimeType(ContentService.MimeType.JSON);
     }
     // Durable replay key for a signed request without a request id ("n:" cannot collide with a request id).
@@ -305,6 +340,7 @@ function doPost(e) {
       else if (acceptedThisWeek_(sheet, now) >= SNAPSHOT_WEEKLY_CAPACITY) intake = "waitlist";
       else { intake = "accepted"; due = addBusinessDays_(now, SNAPSHOT_DELIVERY_BUSINESS_DAYS); }
     }
+    const linked = phoneOnly && hasCrmContact_(sheet, body.phone, body.name);
     const row = [
       now, body.funnelType || "", body.name || "", body.phone || "", body.email || "",
       body.businessName || "", body.city || "", body.businessType || "", body.niche || body.category || "",
@@ -317,7 +353,7 @@ function doPost(e) {
       requestId || replayKey,                       // AG Request ID (v4), or the durable replay key
       "pending",                                    // AH Notification status (v4)
       String(body.formType || ""),                  // AI Form type (v4)
-      String(body.integrationStatus || "").replace(/[^A-Za-z0-9_:-]/g, "").slice(0, 60) // AJ Integration status (v4)
+      linked ? "linked:phone" : String(body.integrationStatus || "").replace(/[^A-Za-z0-9_:-]/g, "").slice(0, 60) // AJ Integration status (v4)
     ];
     sheet.appendRow(row);
     const rowIndex = sheet.getLastRow();           // read under the lock: this request's row
@@ -333,6 +369,7 @@ function doPost(e) {
     const ack = { success: true, message: "Lead stored successfully" };
     if (intake === "waitlist") ack.waitlist = true;
     if (due) ack.deliveryDue = due;
+    if (linked) ack.crm = "linked";
     return ContentService.createTextOutput(JSON.stringify(ack)).setMimeType(ContentService.MimeType.JSON);
   } catch (error) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, error: error.toString() }))

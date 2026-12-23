@@ -11,6 +11,7 @@ import {
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
 import { hubspotAttributionFields, hubspotContext, readAttribution, utmFromAttribution } from "@/lib/site/attribution";
 import { capiLeadBody } from "@/lib/site/capi";
+import { toE164 } from "@/lib/site/phone";
 import { WAITLIST_FORM, waitlistRequest } from "@/lib/site/workshop-waitlist";
 import { receiverBody } from "@/lib/site/receiver-auth";
 import { installReceiverDelivery } from "@/lib/site/receiver-delivery";
@@ -82,12 +83,14 @@ function flattenAnswer(value: string | string[] | undefined): string {
 function buildLeadPayload(body: LeadRequest, dest: Destinations) {
   const answers = body.answers || {};
   const utm = body.utm || {};
+  // Only the enquiry form asks for a country; every other form takes Indian numbers.
+  const country = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "") ? flattenAnswer(answers.location) : "India";
 
   return {
     submittedAt: new Date().toISOString(),
     funnelType: normalizeFunnelType(body.niche),
     name: flattenAnswer(answers.name),
-    phone: flattenAnswer(answers.whatsapp),
+    phone: toE164(flattenAnswer(answers.whatsapp), country),
     email: flattenAnswer(answers.email),
     businessName: flattenAnswer(answers.businessName),
     city: flattenAnswer(answers.location),
@@ -321,34 +324,37 @@ export async function POST(request: NextRequest) {
   // Forms that send an eventId (shared with the browser Pixel) are keyed by it; the others get a
   // server key per submission. The outcome is written into the stored row (integrationStatus), so a
   // degraded outbox is never silent:
-  //   "queued"                      jobs staged; confirmed and sent after the receiver acknowledges
+  //   "queued[:email|:phone]"       jobs staged; confirmed and sent after the receiver acknowledges
   //   "none"                        no provider applies (no consent for CAPI, QA isolation, ...)
   //   "outbox_unavailable:<code>"   storage failed: one direct, unretried attempt is made after the
   //                                 acknowledgement; the row is the reconciliation record (verify in
   //                                 HubSpot / Meta before re-sending)
   const eventKey = leadEventId || `lead-${randomUUID()}`;
   const jobs = integrationJobs();
-  let integrationStatus = jobs.length ? "queued" : "none";
+  // HubSpot matches leads by email only. Without one, the receiver decides (under its lock, from the lead sheet)
+  // whether this person, same number and same name, already has a contact. ":email" and ":phone" tell it which.
+  const crmMatch = jobs.some((j) => j.provider === "hubspot") ? (payload.email ? ":email" : payload.phone ? ":phone" : "") : "";
+  let integrationStatus = jobs.length ? `queued${crmMatch}` : "none";
   if (jobs.length) {
     try {
       const staged = stageIntegrations(dest.env, eventKey, jobs);
       if (staged === "refused") throw new OutboxUnavailable("REFUSED");
     } catch (err) {
       const code = err instanceof OutboxUnavailable ? err.code : "EIO";
-      integrationStatus = `outbox_unavailable:${code}`;
+      integrationStatus = `outbox_unavailable:${code}${crmMatch}`;
       console.error("[/api/leads] RECONCILE: outbox unavailable; provider delivery recorded in the lead row.", { eventId: eventKey, code });
     }
   }
 
-  function dispatchIntegrations(duplicate: boolean) {
+  function dispatchIntegrations(duplicate: boolean, linked: boolean) {
     if (!jobs.length) return;
-    if (integrationStatus !== "queued") {
+    if (!integrationStatus.startsWith("queued")) {
       // Degraded: only the request that created the row attempts delivery, so retries add nothing.
-      if (!duplicate) sendDirect(jobs);
+      if (!duplicate) sendDirect(linked ? jobs.filter((j) => j.provider !== "hubspot") : jobs);
       return;
     }
     try {
-      if (confirmIntegrations(dest.env, eventKey)) void drainOutbox(dest.env);
+      if (confirmIntegrations(dest.env, eventKey, linked ? ["hubspot"] : [])) void drainOutbox(dest.env);
     } catch (err) {
       // The staged jobs stay in held/; operators see them as "unconfirmed" and confirm once the row is verified.
       console.error("[/api/leads] RECONCILE: staged lead could not be confirmed.", { eventId: eventKey, error: (err as Error).message });
@@ -411,6 +417,7 @@ export async function POST(request: NextRequest) {
         ok?: boolean;
         success?: boolean;
         duplicate?: boolean;
+        crm?: string;
       } | null;
       const duplicate = acknowledgement?.duplicate === true;
       // An explicit refusal (for example an unauthenticated or unconfigured receiver) is never reported to the
@@ -431,7 +438,8 @@ export async function POST(request: NextRequest) {
       }
       // The durable claim decides: a receiver "duplicate" whose integrations were never enqueued
       // (acknowledgement lost on the first attempt) is enqueued once; later retries enqueue nothing.
-      dispatchIntegrations(duplicate);
+      // "linked": a phone-only lead whose HubSpot contact exists; a second submission would create another one.
+      dispatchIntegrations(duplicate, crmMatch === ":phone" && acknowledgement?.crm === "linked");
 
       if (whatsapp && !duplicate && !qaIsolated && dest.env === "production") {
         const accepted = await sendCalculatorLink(payload.phone);
