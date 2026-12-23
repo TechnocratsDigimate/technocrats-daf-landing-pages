@@ -325,7 +325,7 @@ test("outbox: CAPI uses the test event code and the token is never written to di
   for (const d of ["jobs", "claims"]) for (const f of readdirSync(stagingDir(d))) assert.doesNotMatch(readFileSync(stagingDir(d, f), "utf8"), /secret-staging-token/);
   clock += BACKOFF_MS[0]; await drainOutbox("staging");
   assert.equal(p.calls.length, 2);
-  assert.match(p.calls[1].url, /graph\.facebook\.com\/v19\.0\/111\/events\?access_token=secret-staging-token/);
+  assert.match(p.calls[1].url, /graph\.facebook\.com\/v25\.0\/111\/events\?access_token=secret-staging-token/);
   assert.equal(p.calls[1].body.test_event_code, "TEST123");
   assert.equal(p.calls[1].body.data[0].event_id, "tdx-qa-capi", "same event id on every attempt, so Meta deduplicates");
   delete process.env.META_CAPI_STAGING_ACCESS_TOKEN;
@@ -509,3 +509,4 @@ test("/api/leads: every funnel stages providers before the receiver call and rel
 import "./tests/calculator-viewport.test.mjs";
 import "./tests/calculator-tracking.test.mjs";
 import "./tests/attribution.test.mjs";
+import "./tests/capi-waitlist.test.mjs";

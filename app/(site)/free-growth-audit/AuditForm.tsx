@@ -7,8 +7,9 @@ import {
   getStoredUtmParameters,
   trackEvent,
   trackFormStarted,
-  trackLeadSubmitted,
 } from "@/lib/tracking";
+import { tdxTrackLead } from "@/lib/site/analytics";
+import { withLeadEventId } from "@/lib/site/lead-submission";
 
 // ─── Validation helpers ────────────────────────────────────────────────────
 
@@ -223,10 +224,7 @@ export function AuditForm() {
     setSubmitError("");
 
     try {
-      const res = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const lead = withLeadEventId({
           niche: "Free Growth Audit",
           page: "free-growth-audit",
           pagePath: "/free-growth-audit",
@@ -245,7 +243,11 @@ export function AuditForm() {
             source: "free-growth-audit",
           },
           utm: getStoredUtmParameters(),
-        }),
+      });
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(lead.body),
       });
 
       const data = (await res.json()) as { ok: boolean; message?: string };
@@ -259,7 +261,7 @@ export function AuditForm() {
       }
 
       // Fire tracking only after confirmed API success
-      trackLeadSubmitted("free-growth-audit");
+      if (lead.firstConfirmation()) tdxTrackLead(lead.eventId);
       trackEvent("audit_form_complete", {
         page: "free-growth-audit",
         niche: form.industry,

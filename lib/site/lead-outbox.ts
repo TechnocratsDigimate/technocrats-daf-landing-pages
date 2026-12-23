@@ -350,6 +350,9 @@ async function sendToReceiver(job: Job & { body: Record<string, unknown> }): Pro
   }
 }
 
+/** v19.0 expired on 21 May 2026. v25.0 is supported until 29 July 2028. */
+export const META_GRAPH_VERSION = "v25.0";
+
 /** The HubSpot form body without our td_ attribution fields. */
 export function withoutAttributionFields(body: Record<string, unknown>): Record<string, unknown> {
   const fields = Array.isArray(body.fields) ? (body.fields as { name?: string }[]) : [];
@@ -372,7 +375,7 @@ async function send(job: Job): Promise<SendResult> {
     const token = (job.env === "production" ? process.env.META_CAPI_ACCESS_TOKEN : process.env.META_CAPI_STAGING_ACCESS_TOKEN)?.trim();
     const pixelId = job.target.pixelId;
     if (!token || !pixelId) return { ok: false, permanent: true, error: "CAPI destination no longer configured" };
-    url = `https://graph.facebook.com/v19.0/${pixelId}/events?access_token=${encodeURIComponent(token)}`;
+    url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pixelId}/events?access_token=${encodeURIComponent(token)}`;
     if (job.target.testEventCode) body = { ...body, test_event_code: job.target.testEventCode };
   }
   const controller = new AbortController();

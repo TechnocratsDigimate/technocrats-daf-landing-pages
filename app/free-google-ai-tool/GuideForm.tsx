@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import { getStoredUtmParameters, trackEvent } from "@/lib/tracking";
+import { withLeadEventId } from "@/lib/site/lead-submission";
+import { getStoredUtmParameters, trackEvent, hasTrackingConsent } from "@/lib/tracking";
 
 function normalizePhone(raw: string): string {
   let cleaned = raw.trim().replace(/\s+/g, "");
@@ -101,10 +102,7 @@ export function GuideForm() {
         return;
       }
 
-      await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const lead = withLeadEventId({
           niche: "ai-guide",
           page: "free-guide",
           pagePath: "/free-guide",
@@ -117,15 +115,22 @@ export function GuideForm() {
             source: "google_ai_guide",
           },
           utm: getStoredUtmParameters(),
-        }),
       });
+      const saved = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(lead.body),
+      }).then(async (res) => res.ok && ((await res.json()) as { ok?: boolean }).ok === true).catch(() => false);
 
+      // The visitor gets the guide either way, but only a stored lead counts as one.
       const w = window as Window & { fbq?: (...a: unknown[]) => void };
-      if (w.fbq) {
-        w.fbq("track", "Lead", { content_name: "Free Google AI Marketing Stack Guide" });
-        w.fbq("trackCustom", "guide_download");
+      if (saved && lead.firstConfirmation() && hasTrackingConsent()) {
+        if (w.fbq) {
+          w.fbq("track", "Lead", { content_name: "Free Google AI Marketing Stack Guide" }, { eventID: lead.eventId });
+          w.fbq("trackCustom", "guide_download");
+        }
+        trackEvent("audit_form_complete", { guide: "google_ai_marketing_stack" });
       }
-      trackEvent("audit_form_complete", { guide: "google_ai_marketing_stack" });
 
       setStep("done");
     } catch {

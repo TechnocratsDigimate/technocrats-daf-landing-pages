@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getStoredUtmParameters, trackEvent } from "@/lib/tracking";
+import { withLeadEventId } from "@/lib/site/lead-submission";
+import { getStoredUtmParameters, hasTrackingConsent, trackEvent } from "@/lib/tracking";
 
 function normalizePhone(raw: string): string {
   let cleaned = raw.trim().replace(/\s+/g, "");
@@ -185,10 +186,7 @@ export function AuditShortForm({ formId = "audit-top" }: AuditShortFormProps) {
     const w = window as Window & { fbq?: (...a: unknown[]) => void; dataLayer?: Record<string, unknown>[] };
 
     try {
-      const res = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const lead = withLeadEventId({
           niche: industry,
           page: "audit",
           pagePath: "/audit",
@@ -202,18 +200,25 @@ export function AuditShortForm({ formId = "audit-top" }: AuditShortFormProps) {
             source: "ad_short_form",
           },
           utm: getStoredUtmParameters(),
-        }),
+      });
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(lead.body),
       });
       const data = await res.json() as { ok: boolean; message?: string };
       if (!data.ok) throw new Error(data.message);
 
-      if (w.fbq) {
-        w.fbq("track", "Lead", { content_name: "Free Growth Audit - Ad Traffic", content_category: industry });
-        w.fbq("trackCustom", "audit_form_complete");
+      // Once per confirmed lead, only with consent. The server sends Meta the same id.
+      if (lead.firstConfirmation() && hasTrackingConsent()) {
+        if (w.fbq) {
+          w.fbq("track", "Lead", { content_name: "Free Growth Audit - Ad Traffic", content_category: industry }, { eventID: lead.eventId });
+          w.fbq("trackCustom", "audit_form_complete");
+        }
+        w.dataLayer = w.dataLayer || [];
+        w.dataLayer.push({ event: "generate_lead", form_name: "audit_short_form", industry });
+        trackEvent("audit_form_complete", { page: "audit", industry });
       }
-      w.dataLayer = w.dataLayer || [];
-      w.dataLayer.push({ event: "generate_lead", form_name: "audit_short_form", industry });
-      trackEvent("audit_form_complete", { page: "audit", industry });
 
       router.push("/thank-you/audit");
     } catch {
