@@ -127,6 +127,34 @@
   root.tdAttribution = { detect, merge };
   if (typeof document === "undefined" || typeof location === "undefined") return;
 
+  // Team devices: opening any page once with ?tdx_device=internal marks this browser, ?tdx_device=visitor unmarks
+  // it. The marker holds no identity; it only labels this browser's own GA4 hits (traffic_type=internal), which the
+  // GA4 "Internal Traffic" data filter matches. It never loads a tag: consent still decides that.
+  try {
+    const q = new URLSearchParams(location.search), device = q.get("tdx_device");
+    if (device === "internal" || device === "visitor") {
+      const on = device === "internal";
+      document.cookie = "td_internal=" + (on ? "1; Max-Age=31536000" : "; Max-Age=0") + "; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+      q.delete("tdx_device");
+      history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash);
+      const note = () => {
+        const box = document.createElement("p");
+        box.setAttribute("role", "status");
+        box.textContent = on ? "This browser is now marked as internal. Its visits are labelled in GA4."
+          : "This browser is no longer marked as internal.";
+        box.style.cssText = "position:fixed;top:12px;left:12px;right:12px;z-index:9999;margin:0 auto;max-width:460px;padding:14px 18px;border-radius:10px;background:#fff;color:#111;font:600 15px/1.4 system-ui,sans-serif;box-shadow:0 6px 28px rgba(0,0,0,.3)";
+        document.body.appendChild(box);
+        setTimeout(() => box.remove(), 8000);
+      };
+      if (document.readyState === "complete") setTimeout(note, 0);
+      else window.addEventListener("load", () => setTimeout(note, 0));
+    }
+    if (document.cookie.split("; ").includes("td_internal=1")) {
+      const layer = (window.dataLayer = window.dataLayer || []);
+      (function () { layer.push(arguments); })("set", { traffic_type: "internal" });
+    }
+  } catch { /* a label must never break a page */ }
+
   // Read once at load and kept in memory only, so client-side navigation before consent does not lose it.
   const landing = { search: location.search, referrer: document.referrer, host: location.hostname, path: location.pathname };
   const readCookie = (name) => document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.slice(name.length + 1);

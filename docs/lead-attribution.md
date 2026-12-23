@@ -13,3 +13,10 @@
 - Names are no longer put in thank-you page addresses, which analytics tools record.
 
 Rollback: revert the pull request. No stored lead, sheet column or existing HubSpot property is changed.
+
+## Internal devices in GA4
+
+Open `https://technocratsdigimate.com/?tdx_device=internal` once in each browser the team uses; `?tdx_device=visitor` undoes it.
+The `td_internal` cookie labels that browser's GA4 hits with `traffic_type=internal`, which the GA4 data filter
+"Internal Traffic" matches. No IP rule is used: home and mobile addresses change and are shared with real visitors.
+Safari may forget the marker after seven days without a visit. While the filter is in Testing, nothing is excluded.

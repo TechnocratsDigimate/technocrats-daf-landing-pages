@@ -1293,7 +1293,7 @@ footer .footer-brand {
   <p><strong>Your privacy choices.</strong> Optional analytics and advertising scripts stay off unless you accept. <a href="/privacy-policy">Privacy policy</a></p>
   <div><button type="button" data-consent="accepted">Accept all optional</button><button type="button" data-consent="rejected">Reject all optional</button></div>
 </section>
-<script src="/assets/td-attribution.js?v=1"></script>
+<script src="/assets/td-attribution.js?v=2"></script>
 <script src="/assets/td-gtm-consent.js?v=1"></script>
 
 <script>
