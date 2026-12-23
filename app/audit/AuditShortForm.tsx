@@ -215,7 +215,7 @@ export function AuditShortForm({ formId = "audit-top" }: AuditShortFormProps) {
       w.dataLayer.push({ event: "generate_lead", form_name: "audit_short_form", industry });
       trackEvent("audit_form_complete", { page: "audit", industry });
 
-      router.push(`/thank-you/audit?name=${encodeURIComponent(name.trim())}`);
+      router.push("/thank-you/audit");
     } catch {
       setStep("otp");
       setOtpError("Submission failed. Please try again or message us on WhatsApp.");

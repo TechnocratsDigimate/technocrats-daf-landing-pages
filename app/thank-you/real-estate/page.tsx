@@ -1,11 +1,6 @@
 import { redirect } from "next/navigation";
 
-export default async function RealEstateThankyou({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string>>;
-}) {
-  const query = await searchParams;
-  const name = query.name ? `&name=${encodeURIComponent(query.name)}` : "";
-  redirect(`/thank-you?niche=Real+Estate${name}`);
+// The visitor's name in the query is dropped here: page addresses reach analytics tools.
+export default function RealEstateThankyou() {
+  redirect("/thank-you?niche=Real+Estate");
 }

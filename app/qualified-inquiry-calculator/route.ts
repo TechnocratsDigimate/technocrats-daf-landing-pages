@@ -20,7 +20,7 @@ const page = `<!doctype html>
 <link rel="canonical" href="https://technocratsdigimate.com/qualified-inquiry-calculator">
 <title>Free Qualified Inquiry Calculator | Technocrats Digimate</title>
 <meta name="description" content="Compare two paid campaigns on cost per qualified inquiry, qualification rate and cost per attended call. A free calculator for marketing agency owners.">
-<link rel="stylesheet" href="/assets/inquiry/style.css?v=4"><script defer src="/assets/inquiry/measure.js?v=3"></script><script defer src="/assets/inquiry/app.js?v=4"></script>
+<link rel="stylesheet" href="/assets/inquiry/style.css?v=4"><script defer src="/assets/td-attribution.js?v=1"></script><script defer src="/assets/inquiry/measure.js?v=3"></script><script defer src="/assets/inquiry/app.js?v=4"></script>
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>

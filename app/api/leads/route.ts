@@ -6,9 +6,10 @@ import { validateEmail, validatePhone, validateStepOne } from "@/lib/site/enquir
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
 import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
 import {
-  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations
+  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations, withoutAttributionFields
 } from "@/lib/site/lead-outbox";
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
+import { hubspotAttributionFields, hubspotContext, readAttribution, utmFromAttribution } from "@/lib/site/attribution";
 import { receiverBody } from "@/lib/site/receiver-auth";
 import { installReceiverDelivery } from "@/lib/site/receiver-delivery";
 
@@ -158,6 +159,9 @@ export async function POST(request: NextRequest) {
     );
   }
   const dest = destinations(resolved.env);
+  // First/last touch from the consented first-party cookie; form senders do not need to know about it.
+  const attribution = readAttribution(request.cookies);
+  const lastTouchUtm = utmFromAttribution(attribution);
 
   // Calculator access is a resource request, separate from a sales enquiry.
   // Rebuild from an allowlist so campaign figures and unsolicited contact fields never reach the CRM.
@@ -208,7 +212,9 @@ export async function POST(request: NextRequest) {
       webhookUrl: dest.webhookUrl,
       signBody: (p: Record<string, unknown>) => receiverBody(p, { env: dest.env, secret: dest.receiverSecret }),
       notificationEmail: dest.notificationEmail,
-      sheetUrl: dest.sheetUrl
+      sheetUrl: dest.sheetUrl,
+      attribution: JSON.stringify(attribution),
+      lastTouchUtm
     });
   }
 
@@ -242,7 +248,10 @@ export async function POST(request: NextRequest) {
   }
   // QA classification is decided here on the server, independent of consent (see lib/site/qa-class.ts).
   const qaClass = qaClassFor(dest.env, request.headers.get(QA_KEY_HEADER) ?? request.cookies.get(QA_KEY_COOKIE)?.value);
-  const leadPayload = buildLeadPayload(isTdxEnquiry && !analyticsConsent ? { ...body, utm: undefined } : body, dest);
+  const attributed = { ...body, utm: lastTouchUtm ?? (isTdxEnquiry && !analyticsConsent ? undefined : body.utm) };
+  const leadPayload = buildLeadPayload(attributed, dest);
+  // The receiver stores answers as JSON (column N), so both touches are kept without a sheet or script change.
+  leadPayload.answers = { ...leadPayload.answers, attribution: JSON.stringify(attribution) };
   const payload = qaClass ? { ...leadPayload, qaClass } : leadPayload;
 
   // QA isolation: LEADS_QA_ISOLATION=true (never set in production) skips HubSpot and
@@ -266,7 +275,8 @@ export async function POST(request: NextRequest) {
       if (payload.city) hsFields.push({ name: "city", value: payload.city });
       // An email-only request must not clear existing CRM names or phone numbers.
       const fields = calculator ? hsFields.filter(field => field.name === "email") : hsFields;
-      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot }, body: { fields } });
+      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot },
+        body: { fields: [...fields, ...hubspotAttributionFields(attribution)], context: hubspotContext(payload.pagePath, attribution) } });
     }
     // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
     if (dest.capi && (calculator ? access && analyticsConsent : !isTdxEnquiry || analyticsConsent)) {
@@ -303,7 +313,8 @@ export async function POST(request: NextRequest) {
       const url = job.provider === "hubspot"
         ? `https://api.hsforms.com/submissions/v3/integration/submit/${job.target.portalId}/${job.target.formGuid}`
         : `https://graph.facebook.com/v19.0/${job.target.pixelId}/events?access_token=${dest.capi?.token ?? ""}`;
-      const body = job.provider === "capi" && job.target.testEventCode ? { ...job.body, test_event_code: job.target.testEventCode } : job.body;
+      const body = job.provider === "capi" && job.target.testEventCode ? { ...job.body, test_event_code: job.target.testEventCode }
+        : job.provider === "hubspot" ? withoutAttributionFields(job.body) : job.body;
       fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
         .catch((err) => console.error(`[/api/leads] ${job.provider} delivery failed.`, err));
     }

@@ -105,7 +105,7 @@ export function RazorpayCheckout({ slug, title, price }: RazorpayCheckoutProps) 
               w.fbq("track", "Purchase", { value: price, currency: "INR", content_name: title });
             }
 
-            router.push(`/thank-you/course?slug=${encodeURIComponent(slug)}&name=${encodeURIComponent(name.trim())}`);
+            router.push(`/thank-you/course?slug=${encodeURIComponent(slug)}`);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Payment verification failed. Please contact us on WhatsApp.");
             setLoading(false);

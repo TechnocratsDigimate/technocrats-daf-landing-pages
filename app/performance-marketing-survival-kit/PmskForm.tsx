@@ -145,7 +145,7 @@ export function PmskForm() {
       trackEvent("audit_form_complete", { page: "pmsk" });
 
       router.push(
-        `/thank-you?type=ebook&name=${encodeURIComponent(name.trim())}`
+        "/thank-you?type=ebook"
       );
     } catch {
       setSubmitError("Something went wrong. Please try again.");

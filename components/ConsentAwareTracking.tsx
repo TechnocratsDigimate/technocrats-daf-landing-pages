@@ -8,6 +8,7 @@ import {
   trackPageView
 } from "@/lib/tracking";
 import { trackingModeFor, type TrackingMode } from "@/lib/site/tracking-mode";
+import "@/public/assets/td-attribution.js";
 
 const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID ?? "GTM-T55Z3JH6";
 const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "357870675925394";
