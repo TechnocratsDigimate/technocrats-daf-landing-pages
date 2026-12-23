@@ -499,7 +499,7 @@ test("/api/leads: every funnel stages providers before the receiver call and rel
   const stage = s.indexOf("stageIntegrations(dest.env, eventKey, jobs)");
   const call = s.indexOf("fetch(dest.webhookUrl");
   const ack = s.indexOf("acknowledgement?.ok !== true && acknowledgement?.success !== true");
-  const release = s.indexOf("dispatchIntegrations(duplicate);");
+  const release = s.indexOf("dispatchIntegrations(duplicate, crmMatch");
   assert.ok(stage > 0 && call > stage && ack > call && release > ack, `order stage(${stage}) < call(${call}) < ack(${ack}) < release(${release})`);
   assert.equal((s.match(/sendDirect\(/g) || []).length, 2, "defined once, used once (degraded branch inside dispatchIntegrations)");
   assert.match(s, /await deliverOnce\(eventKey, deliver\)/);
@@ -510,3 +510,4 @@ import "./tests/calculator-viewport.test.mjs";
 import "./tests/calculator-tracking.test.mjs";
 import "./tests/attribution.test.mjs";
 import "./tests/capi-waitlist.test.mjs";
+import "./tests/phone.test.mjs";

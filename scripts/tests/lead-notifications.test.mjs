@@ -478,3 +478,37 @@ test('purchase request id is stable per payment id and valid for the receiver an
  assert.equal(purchaseRequestId('pay_ABC123'),'purchase-pay-ABC123');
  assert.match(purchaseRequestId('pay_'+'x'.repeat(100)),/^[A-Za-z0-9-]{8,64}$/);
 });
+// ── Phone-only leads: one HubSpot contact per person, never one per phone number ──
+const phoneLead=(id,name,phone,extra={})=>({funnelType:'growth',formType:'ad_short_form',consent:'contact_consent_accepted',requestId:id,name,phone,email:'',integrationStatus:'queued:phone',answers:{name},...extra});
+const rid=n=>`${String(n).padStart(8,'0')}-bbfd-4b2d-9b5d-ab8dfbbd4bed`;
+test('phone-only: the same person is linked, every lead is still stored',()=>{
+ const x=receiverV4();
+ assert.equal(x.post(phoneLead(rid(1),'Asha Rao','+919876543210')).crm,undefined);
+ const again=x.post(phoneLead(rid(2),' asha  RAO. ','+919876543210'));
+ assert.deepEqual([again.success,again.crm,again.duplicate],[true,'linked',undefined]);
+ assert.equal(x.appended.length,2);assert.deepEqual(x.appended.map(r=>r[35]),['queued:phone','linked:phone']);
+ assert.equal(x.post(phoneLead(rid(3),'Asha Rao','+919876543210')).crm,'linked','links through the first row again');
+});
+test('phone-only: people sharing a number, and leads without a name, are never matched',()=>{
+ const x=receiverV4();x.post(phoneLead(rid(1),'Asha Rao','+919876543210'));
+ for(const [i,n] of ['Vikram Rao','Asha','','A'].entries())assert.equal(x.post(phoneLead(rid(10+i),n,'+919876543210')).crm,undefined,n);
+ assert.equal(x.post(phoneLead(rid(20),'Asha Rao','+14155550134')).crm,undefined,'other number');
+ assert.equal(x.post(phoneLead(rid(21),'','+919876543210')).crm,undefined,'two nameless leads stay apart');
+});
+test('phone-only: a retry gets the first answer, with or without the cache',()=>{
+ for(const noCache of [false,true]){const x=receiverV4([],{noCache});
+  x.post(phoneLead(rid(1),'Asha Rao','+919876543210'));x.post(phoneLead(rid(2),'Asha Rao','+919876543210'));
+  const a=x.post(phoneLead(rid(1),'Asha Rao','+919876543210')),b=x.post(phoneLead(rid(2),'Asha Rao','+919876543210'));
+  assert.deepEqual([a.duplicate,a.crm,b.duplicate,b.crm],[true,undefined,true,'linked']);assert.equal(x.appended.length,2);}
+});
+test('phone-only: matches an earlier lead that reached HubSpot with an email; email leads are never linked',()=>{
+ const x=receiverV4();
+ x.post(phoneLead(rid(1),'Asha Rao','+919876543210',{email:'asha@clinic.co.uk',integrationStatus:'queued:email'}));
+ assert.equal(x.post(phoneLead(rid(2),'Asha Rao','+919876543210')).crm,'linked');
+ assert.equal(x.post(phoneLead(rid(3),'Asha Rao','+919876543210',{email:'asha2@clinic.co.uk',integrationStatus:'queued:email'})).crm,undefined);
+});
+test('phone-only: rows that never reached HubSpot, old rows and QA do not count; numbers stored as numbers do',()=>{
+ const row=(status,phone=919876543210)=>{const r=Array(36).fill('');r[2]='Asha Rao';r[3]=phone;r[35]=status;return r;};
+ for(const s of ['','queued','none','outbox_unavailable:EIO:phone'])assert.equal(receiverV4([row(s)]).post(phoneLead(rid(1),'Asha Rao','+919876543210')).crm,undefined,s);
+ assert.equal(receiverV4([row('queued:phone')]).post(phoneLead(rid(1),'Asha Rao','+919876543210')).crm,'linked');
+});

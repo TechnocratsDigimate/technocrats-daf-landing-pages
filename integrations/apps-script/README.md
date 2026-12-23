@@ -176,3 +176,15 @@ The website signs only when its key is set (32–512 characters). A staging key 
 Keys never go in the repository, browser code, logs or chat. `checkReceiverConfig()` reports `authMode` and
 `signingSecretSet: true`, never the key. Tests: `scripts/tests/lead-notifications.test.mjs` ("auth: …") and
 `scripts/test-tdx-site.mjs` ("receiver body …", "signing secrets are per environment").
+
+### Phone-only leads (receiver Version 4 deployment, 23 December 2026)
+
+HubSpot matches form submissions by email only. For a lead without an email the website tags `integrationStatus` with
+`:phone`, and the receiver, under its lock, looks in Sheet1 for a lead already sent to HubSpot with the same full number
+**and** the same name. If found, the row is stored as `linked:phone`, the reply carries `crm: "linked"`, and the website
+does not create a second HubSpot contact. The same number with another name, or without a name, is never matched.
+Leads with an email are unchanged (`queued:email`). Rows from before this release are not used for matching.
+
+Limits: a repeat enquiry by a linked person is in the sheet only. If someone first leaves only a phone number and later an
+email, HubSpot holds two contacts; merge them there. Rollback: deploy the previous Apps Script version; the website
+then treats every phone-only lead as new.

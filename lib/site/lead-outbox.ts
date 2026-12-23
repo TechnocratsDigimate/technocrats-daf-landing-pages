@@ -255,12 +255,15 @@ export function stageIntegrations(env: DeployEnv, id: string, jobs: NewJob[]): S
 /**
  * Confirms a staged lead after the receiver stored it. True only for the one call that confirms the id;
  * false if it was confirmed before. Throws OutboxUnavailable, or Error("not staged").
+ * Jobs for the providers in `skip` are dropped before anything can send them.
  */
-export function confirmIntegrations(env: DeployEnv, id: string): boolean {
+export function confirmIntegrations(env: DeployEnv, id: string, skip: Provider[] = []): boolean {
   if (!SAFE_ID.test(id)) return false;
   const held = path.join(heldDir(env), `${id}.json`);
   const claim = path.join(claimsDir(env), `${id}.json`);
   try {
+    const intent = skip.length ? readIntent(held) : null;
+    if (intent) writeAtomic(held, JSON.stringify({ ...intent, jobs: intent.jobs.filter((j) => !skip.includes(j.provider)) }));
     try {
       deps.fault("link", claim);
       fs.linkSync(held, claim);
