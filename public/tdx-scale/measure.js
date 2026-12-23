@@ -4,7 +4,7 @@
  const banner=by('scaleConsent')
  const query=new URLSearchParams(location.search)
  const channel=query.get('src')||query.get('utm_source')
- const source=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral','blog'].includes(channel)?channel:'direct'
+ const source=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral'].includes(channel)?channel:'direct'
  const live=['technocratsdigimate.com','www.technocratsdigimate.com'].includes(location.hostname)
  const campaign='scale100'
  const excluded=query.has('qa')||query.get('src')==='internal'
