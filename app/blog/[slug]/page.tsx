@@ -467,6 +467,16 @@ export default async function BlogPostPage({ params }: Props) {
 
         {isVisibility && <AuditCta placement={post.slug} className="mt-12" />}
 
+        {/* Free, ungated tools */}
+        <section className="mt-16 rounded-2xl border border-white/10 bg-white/[0.03] p-8">
+          <h3 className="text-xl font-bold text-white">Check your own numbers</h3>
+          <p className="mt-2 text-slate-300">Two free tools. No email required.</p>
+          <ul className="mt-4 space-y-3">
+            <li><a className="font-semibold text-gold underline underline-offset-4" href="/scale?src=blog">Score your business out of 100 and get three actions for the next 30 days</a></li>
+            <li><a className="font-semibold text-gold underline underline-offset-4" href="/qualified-inquiry-calculator">Compare two campaigns by cost per qualified inquiry</a></li>
+          </ul>
+        </section>
+
         {/* CTA */}
         <div className="mt-16 rounded-2xl border border-gold/20 bg-gold/5 p-8 text-center">
           <h3 className="mb-2 text-xl font-bold text-white">

@@ -261,6 +261,13 @@ export default function HomePage() {
             </div>
             <a href="/scale?src=home" className="btn btn-signal" data-cta-id="scale-home">Find my growth score →</a>
           </div>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-6 border-t border-white/10 pt-8">
+            <div>
+              <h3 className="text-xl font-semibold text-white">Which campaign brings you better leads?</h3>
+              <p className="mt-2 max-w-xl text-tdx-mist">Compare two campaigns on cost per qualified inquiry and cost per attended call. Free, no email required.</p>
+            </div>
+            <a href="/qualified-inquiry-calculator" className="btn btn-ghost" data-cta-id="calculator-home">Compare my campaigns →</a>
+          </div>
         </Container>
       </section>
 

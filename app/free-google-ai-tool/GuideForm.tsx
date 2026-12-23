@@ -288,7 +288,7 @@ export function GuideForm() {
       </button>
 
       <p className="text-center text-xs text-slate-500">
-        OTP verify करें · No spam · Guide instantly on WhatsApp
+        Verify with OTP · No spam · Guide instantly on WhatsApp
       </p>
     </form>
   );
