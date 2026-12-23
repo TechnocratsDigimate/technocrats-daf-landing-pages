@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 
 export const metadata: Metadata = {
   title: "You're In — Technocrats Digimate",
@@ -37,14 +38,15 @@ export default function ThankYouAuditPage() {
           <p className="mb-8 text-base leading-7 text-slate-300">
             Gautam will personally review your situation before the call. Check your WhatsApp — we&apos;ll send a confirmation shortly.
           </p>
-          <a
+          <TrackedAnchor
             href="https://wa.me/919467744000?text=Hi%2C%20I%20just%20submitted%20the%20audit%20form."
             rel="noreferrer"
             target="_blank"
             className="inline-block rounded-lg bg-[#25D366] px-8 py-4 font-semibold text-white transition hover:bg-[#1ebe5d]"
+            trackLocation="thank_you_audit"
           >
             Open WhatsApp Now →
-          </a>
+          </TrackedAnchor>
           <p className="mt-6 text-sm text-slate-500">
             While you wait —{" "}
             <Link href="/" className="text-gold underline underline-offset-2 hover:text-gold-soft">

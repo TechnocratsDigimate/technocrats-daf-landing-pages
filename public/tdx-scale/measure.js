@@ -5,7 +5,7 @@
  const query=new URLSearchParams(location.search)
  const channel=query.get('src')||query.get('utm_source')
  const campaign=query.get('utm_campaign')==='tdx_global_organic'?'tdx_global_organic':'scale100'
- const legacySources=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral']
+ const legacySources=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral','blog']
  const globalMedia={facebook:'organic_social',instagram:'organic_social',youtube:'organic_video',x:'organic_social',reddit:'community',quora:'community',substack:'newsletter',partner:'referral',email:'email',whatsapp:'messaging',directory:'referral',linkedin:'organic_social'}
  const source=campaign==='tdx_global_organic'?(Object.hasOwn(globalMedia,channel)?channel:'direct'):(legacySources.includes(channel)?channel:'direct')
  const medium=campaign==='tdx_global_organic'?(Object.hasOwn(globalMedia,source)?globalMedia[source]:'organic'):'organic'

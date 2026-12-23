@@ -365,6 +365,7 @@ export function AuditShortForm({ formId = "audit-top" }: AuditShortFormProps) {
         Prefer to ask a question first?{" "}
         <a
           href="https://wa.me/919467744000?text=Hi%2C%20I%20saw%20your%20ad%20and%20want%20to%20ask%20about%20the%20free%20audit."
+          onClick={() => trackEvent("whatsapp_click", { location: "audit_short_form" })}
           rel="noreferrer"
           target="_blank"
           className="text-gold underline underline-offset-2 hover:text-gold-soft"

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { COURSES } from "@/lib/courses";
@@ -97,14 +98,15 @@ export default function CoursesPage() {
             Custom engagement. Gautam works directly with your team on a monthly retainer.
             ₹75,000–₹1,50,000/month depending on scope. Limited to 3 clients at a time.
           </p>
-          <a
+          <TrackedAnchor
             href="https://wa.me/919467744000?text=Hi%20Gautam%2C%20I'm%20interested%20in%201%3A1%20mentorship."
             target="_blank"
             rel="noreferrer"
             className="inline-block rounded-xl border border-gold px-8 py-3 font-bold text-gold transition hover:bg-gold hover:text-ink"
+            trackLocation="courses_mentorship"
           >
             Apply on WhatsApp →
-          </a>
+          </TrackedAnchor>
         </div>
       </section>
     </main>

@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { getStoredUtmParameters } from "@/lib/tracking";
+import { getStoredUtmParameters, trackEvent } from "@/lib/tracking";
 import { tdxTrack, tdxTrackLead } from "@/lib/site/analytics";
 import { COUNTRIES, JOURNEYS, type Journey, budgetsFor, buildLeadBody, eventIdFor, isRetryable, leadFingerprint, settleLead, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 
@@ -136,7 +136,7 @@ export function EnquiryForm({ journey: initial = "business", switchable = false,
               Pick a call time <span aria-hidden="true" className="arr">→</span>
             </a>
           )}
-          <a className="btn btn-ghost" data-cta-id={`enquiry-whatsapp-${journey}`} href="https://wa.me/919467744000" rel="noopener" target="_blank">
+          <a className="btn btn-ghost" data-cta-id={`enquiry-whatsapp-${journey}`} href="https://wa.me/919467744000" onClick={() => trackEvent("whatsapp_click", { location: `enquiry_${journey}` })} rel="noopener" target="_blank">
             WhatsApp us
           </a>
         </div>

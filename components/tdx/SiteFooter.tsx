@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CookiePreferencesLink } from "@/components/CookiePreferencesLink";
+import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { COMPANY } from "@/lib/site/company";
 import { BOOK_HREF } from "@/lib/site/nav";
 import { Wordmark } from "./SiteHeader";
@@ -93,7 +94,7 @@ export function SiteFooter() {
               <span className="px-2">·</span>
               <a className="link-u hover:text-white" href={`tel:${COMPANY.usPhone.tel}`}>{COMPANY.usPhone.display}</a>
               <span className="px-2">·</span>
-              <a className="link-u hover:text-white" href={COMPANY.whatsapp.href} rel="noopener" target="_blank">WhatsApp {COMPANY.whatsapp.display}</a>
+              <TrackedAnchor className="link-u hover:text-white" href={COMPANY.whatsapp.href} rel="noopener" target="_blank" trackLocation="footer">WhatsApp {COMPANY.whatsapp.display}</TrackedAnchor>
             </p>
             <p>© {new Date().getFullYear()} {COMPANY.legalName} · CIN {COMPANY.cin}</p>
             <div className="[&_button]:min-h-9 [&_button]:text-tdx-mute [&_button:hover]:text-white">

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { getCourseBySlug, COURSES } from "@/lib/courses";
@@ -143,14 +144,15 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
 
               <p className="mt-4 text-center text-xs text-slate-500">
                 Questions?{" "}
-                <a
+                <TrackedAnchor
                   href="https://wa.me/919467744000"
                   target="_blank"
                   rel="noreferrer"
                   className="text-gold underline underline-offset-2"
+                  trackLocation="course_page"
                 >
                   WhatsApp Gautam
-                </a>
+                </TrackedAnchor>
               </p>
             </div>
           </aside>

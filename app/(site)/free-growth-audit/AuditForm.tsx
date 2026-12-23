@@ -300,6 +300,7 @@ export function AuditForm() {
         <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <a
             href={waHref}
+            onClick={() => trackEvent("whatsapp_click", { location: "audit_not_qualified" })}
             target={whatsappNumber ? "_blank" : undefined}
             rel={whatsappNumber ? "noreferrer" : undefined}
             className="inline-block rounded-md border border-amber-500/50 px-6 py-3 text-sm font-semibold text-amber-300 transition-all duration-200 hover:border-amber-400 hover:bg-amber-500/15"
