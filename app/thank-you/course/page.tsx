@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrackedAnchor } from "@/components/ui/TrackedAnchor";
 import { BrandHeader } from "@/components/BrandHeader";
 import { Footer } from "@/components/Footer";
 import { getCourseBySlug } from "@/lib/courses";
@@ -38,14 +39,15 @@ export default async function ThankYouCoursePage({
 
       <p className="mx-auto mb-8 max-w-lg text-slate-300">{message}</p>
 
-      <a
+      <TrackedAnchor
         href="https://wa.me/919467744000"
         target="_blank"
         rel="noreferrer"
         className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-8 py-4 font-bold text-white transition hover:bg-emerald-500"
+        trackLocation="thank_you_course"
       >
         Open WhatsApp
-      </a>
+      </TrackedAnchor>
 
       <Link
         href="/courses"
