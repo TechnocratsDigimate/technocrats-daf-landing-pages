@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI Growth Operator Workshop — Gautam Punj</title>
-<meta name="description" content="Learn to build real AI marketing systems with Claude. Live workshop by Gautam Punj — India's AI-Augmented Growth Operator. Limited seats.">
+<meta name="description" content="Learn to build real AI marketing systems with Claude. A live workshop by Gautam Punj. Join the waitlist to hear when the date is confirmed.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -613,28 +613,6 @@ nav {
   color: #fff;
   flex-shrink: 0;
 }
-.seats-left {
-  font-size: 12px;
-  color: rgba(255,255,255,0.35);
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.seats-bar {
-  width: 120px;
-  height: 4px;
-  background: rgba(255,255,255,0.1);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.seats-fill {
-  height: 100%;
-  width: 68%;
-  background: var(--red);
-  border-radius: 2px;
-}
 
 /* ── FORM ── */
 .form-wrapper {
@@ -706,6 +684,10 @@ nav {
   letter-spacing: 0.03em;
 }
 .form-submit:hover { opacity: 0.9; transform: translateY(-1px); }
+.form-consent { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; font-size: 13px; line-height: 1.5; color: var(--slate); cursor: pointer; }
+.form-consent input { width: 20px; height: 20px; margin: 0; flex: none; }
+.form-consent a { color: inherit; text-decoration: underline; }
+.form-error { margin: 0 0 12px; font-size: 14px; color: #B3201A; }
 .form-disclaimer {
   font-size: 11px;
   color: var(--cgrey);
@@ -862,7 +844,7 @@ footer .footer-brand {
 
 <!-- ANNOUNCEMENT BAR -->
 <div class="announce-bar">
-  🔴 Live Workshop · Limited to 60 Seats <span>·</span> Early Bird Price Ends Soon
+  Live Workshop <span>·</span> Waitlist open <span>·</span> Date to be announced
 </div>
 
 <!-- NAV -->
@@ -874,7 +856,7 @@ footer .footer-brand {
       <small>Technocrats Digimate</small>
     </div>
   </div>
-  <a href="#register" class="nav-cta">Reserve Seat →</a>
+  <a href="#register" class="nav-cta">Join Waitlist →</a>
 </nav>
 
 <!-- HERO -->
@@ -884,7 +866,7 @@ footer .footer-brand {
   <div class="hero-inner">
     <div class="hero-date-badge">
       <div class="dot"></div>
-      <span>Live Workshop · [DATE] · 10 AM – 1:30 PM IST</span>
+      <span>Live Workshop · Date to be announced</span>
     </div>
     <h1 class="display">
       Stop Using Claude<br>as a Chatbot.<br>
@@ -908,8 +890,8 @@ footer .footer-brand {
       </div>
     </div>
     <div class="hero-cta-row">
-      <a href="#register" class="btn-primary">Reserve My Seat — ₹1,999</a>
-      <div class="hero-trust-note">Secure payment · Instant WhatsApp confirmation</div>
+      <a href="#register" class="btn-primary">Join the Waitlist</a>
+      <div class="hero-trust-note">No payment now · We contact you when the date is set</div>
     </div>
   </div>
 </section>
@@ -1146,8 +1128,8 @@ footer .footer-brand {
 <section class="sec sec-dark" id="register">
   <div class="wrap">
     <div class="sec-header center light">
-      <div class="label-eyebrow">Reserve Your Seat</div>
-      <h2 class="display">Secure your spot now.</h2>
+      <div class="label-eyebrow">Waitlist</div>
+      <h2 class="display">Hear first when the date is set.</h2>
       <div class="red-rule" style="margin:10px auto 0;"></div>
     </div>
 
@@ -1155,7 +1137,7 @@ footer .footer-brand {
 
       <!-- Left: Offer details -->
       <div class="offer-block" style="text-align:left;">
-        <div class="label-eyebrow" style="margin-bottom: 10px;">What's Included</div>
+        <div class="label-eyebrow" style="margin-bottom: 10px;">What's Planned</div>
         <div class="offer-includes">
           <div class="offer-include-item"><div class="check">✓</div>3.5-hour live Zoom workshop with Gautam Punj</div>
           <div class="offer-include-item"><div class="check">✓</div>All 4 live builds — files yours to keep</div>
@@ -1166,36 +1148,31 @@ footer .footer-brand {
           <div class="offer-include-item"><div class="check">✓</div>Early bird access to Cohort Batch 01</div>
         </div>
         <div class="price-row" style="justify-content:flex-start;">
-          <div class="old-price">₹3,999</div>
           <div class="new-price"><sup>₹</sup>1,999</div>
         </div>
-        <div class="price-note" style="color: rgba(255,255,255,0.35); font-size: 13px;">Early bird pricing · Ends when seats fill</div>
-        <div class="seats-left">
-          <div class="seats-bar"><div class="seats-fill"></div></div>
-          <span>41 of 60 seats reserved</span>
-        </div>
+        <div class="price-note" style="color: rgba(255,255,255,0.35); font-size: 13px;">Planned price. You pay nothing to join the waitlist.</div>
       </div>
 
       <!-- Right: Form -->
       <div class="form-wrapper" id="reg-form-wrap">
-        <h3>Claim Your Seat</h3>
-        <p class="form-sub">You'll get WhatsApp confirmation within 5 minutes.</p>
+        <h3>Join the Waitlist</h3>
+        <p class="form-sub">No date is confirmed yet. We'll message you when it is, so you can decide then.</p>
 
-        <div id="regForm">
+        <form id="regForm" novalidate>
           <div class="form-group">
-            <label>Full Name *</label>
-            <input type="text" id="fname" placeholder="Your name" required>
+            <label for="fname">Full Name *</label>
+            <input type="text" id="fname" autocomplete="name" maxlength="80" placeholder="Your name" required>
           </div>
           <div class="form-group">
-            <label>WhatsApp Number *</label>
-            <input type="tel" id="fphone" placeholder="+91 98765 43210" required>
+            <label for="fphone">WhatsApp Number *</label>
+            <input type="tel" id="fphone" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="+91 98765 43210" required>
           </div>
           <div class="form-group">
-            <label>Email Address *</label>
-            <input type="email" id="femail" placeholder="you@example.com" required>
+            <label for="femail">Email Address *</label>
+            <input type="email" id="femail" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
           </div>
           <div class="form-group">
-            <label>Your Current Role *</label>
+            <label for="frole">Your Current Role *</label>
             <select id="frole">
               <option value="" disabled selected>Select your role</option>
               <option>Agency Owner / Freelancer</option>
@@ -1207,7 +1184,7 @@ footer .footer-brand {
             </select>
           </div>
           <div class="form-group">
-            <label>Industry / Vertical *</label>
+            <label for="findustry">Industry / Vertical *</label>
             <select id="findustry">
               <option value="" disabled selected>Select your vertical</option>
               <option>Real Estate</option>
@@ -1218,16 +1195,18 @@ footer .footer-brand {
               <option>Other</option>
             </select>
           </div>
-          <button type="button" class="form-submit" onclick="submitForm()">
-            Pay ₹1,999 & Reserve Seat →
-          </button>
-          <p class="form-disclaimer">🔒 Secure payment via Razorpay · You'll be redirected to complete payment</p>
-        </div>
+          <label class="form-consent" for="fconsent">
+            <input type="checkbox" id="fconsent">
+            <span>I agree that Technocrats Digimate may contact me by WhatsApp or email about this workshop. <a href="/privacy-policy">Privacy policy</a></span>
+          </label>
+          <p class="form-error" id="formError" role="alert" hidden></p>
+          <button type="submit" class="form-submit" id="formSubmit">Join the Waitlist →</button>
+          <p class="form-disclaimer">No payment and no seat is booked. This is a waitlist only.</p>
+        </form>
 
-        <div class="form-success" id="formSuccess">
-          <div class="big">🎉</div>
-          <h3>You're In!</h3>
-          <p>Check WhatsApp in the next 5 minutes for your confirmation and pre-workshop prep guide.</p>
+        <div class="form-success" id="formSuccess" role="status" tabindex="-1">
+          <h3>You're on the waitlist.</h3>
+          <p>We saved your details. We'll contact you by WhatsApp or email once the date is confirmed.</p>
         </div>
       </div>
 
@@ -1293,9 +1272,9 @@ footer .footer-brand {
 <!-- FINAL CTA -->
 <section class="final-cta">
   <div class="wrap">
-    <h2 class="display">19 seats left.<br>Don't think too long.</h2>
+    <h2 class="display">Be first to know.<br>Join the waitlist.</h2>
     <p>Every day you wait, you're spending 3 more hours doing what Claude should be doing for you.</p>
-    <a href="#register" class="btn-white">Reserve My Seat — ₹1,999</a>
+    <a href="#register" class="btn-white">Join the Waitlist</a>
   </div>
 </section>
 
@@ -1337,23 +1316,50 @@ function toggleFaq(el) {
   if (!isOpen) item.classList.add('open');
 }
 
-// ── FORM SUBMIT ──
-function submitForm() {
-  const name     = document.getElementById('fname').value.trim();
-  const phone    = document.getElementById('fphone').value.trim();
-  const email    = document.getElementById('femail').value.trim();
-  const role     = document.getElementById('frole').value;
-  const industry = document.getElementById('findustry').value;
+// ── WAITLIST ──
+(function(){
+  const form = document.getElementById('regForm'), error = document.getElementById('formError'), button = document.getElementById('formSubmit');
+  const value = (id) => document.getElementById(id).value.trim();
+  let eventId = '', sentFor = '', busy = false;
+  const newId = () => 'tdx-' + (crypto.randomUUID ? crypto.randomUUID()
+    : [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''));
+  const fail = (message) => { error.textContent = message; error.hidden = false; };
+  const consented = () => {
+    try { return localStorage.getItem('td_tracking_consent') === 'accepted'; } catch { return false; }
+  };
 
-  if (!name || !phone || !email || !role || !industry) {
-    alert('Please fill in all fields before proceeding.');
-    return;
-  }
-  // In production: replace with Razorpay integration or redirect
-  // window.location.href = 'https://rzp.io/l/your-payment-link';
-  document.getElementById('regForm').style.display = 'none';
-  document.getElementById('formSuccess').style.display = 'block';
-}
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    error.hidden = true;
+    const answers = { name: value('fname'), whatsapp: value('fphone'), email: value('femail'), role: value('frole'), industry: value('findustry') };
+    if (Object.values(answers).some((v) => !v)) return fail('Please fill in all fields.');
+    if (!document.getElementById('fconsent').checked) return fail('Please agree so we can contact you about the workshop.');
+    // The same answers keep the same id, so trying again never stores a second entry.
+    const key = JSON.stringify(answers);
+    if (key !== sentFor) { sentFor = key; eventId = newId(); }
+    busy = true; button.disabled = true; button.textContent = 'Saving…';
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formType: 'workshop_waitlist', consentStatus: 'workshop_waitlist_consent_v1', eventId, answers }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) throw new Error(data.message || '');
+      if (consented()) {
+        (window.dataLayer = window.dataLayer || []).push({ event: 'lead_submitted', pagePath: location.pathname, funnelType: 'growth', event_id: eventId });
+        if (window.fbq) window.fbq('track', 'Lead', { content_name: 'AI Growth Operator Workshop Waitlist' }, { eventID: eventId });
+      }
+      form.style.display = 'none';
+      const done = document.getElementById('formSuccess');
+      done.style.display = 'block'; done.focus();
+    } catch (err) {
+      fail(err instanceof Error && err.message && !(err instanceof TypeError) ? err.message : 'We could not save your details. Please try again.');
+    } finally {
+      busy = false; button.disabled = false; button.textContent = 'Join the Waitlist →';
+    }
+  });
+})();
 
 // ── SCROLL REVEAL ──
 const observer = new IntersectionObserver((entries) => {

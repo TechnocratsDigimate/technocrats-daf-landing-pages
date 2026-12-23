@@ -7,8 +7,9 @@ import {
   getStoredUtmParameters,
   trackEvent,
   trackFormStarted,
-  trackLeadSubmitted,
 } from "@/lib/tracking";
+import { tdxTrackLead } from "@/lib/site/analytics";
+import { withLeadEventId } from "@/lib/site/lead-submission";
 
 // ─── Validation helpers ────────────────────────────────────────────────────
 
@@ -113,10 +114,7 @@ export function PmskForm() {
     setSubmitError("");
 
     try {
-      const res = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const lead = withLeadEventId({
           niche: "PMSK Lead Magnet",
           page: "performance-marketing-survival-kit",
           pagePath: "/performance-marketing-survival-kit",
@@ -129,7 +127,11 @@ export function PmskForm() {
             source: "pmsk-lead-magnet",
           },
           utm: getStoredUtmParameters(),
-        }),
+      });
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(lead.body),
       });
 
       const data = (await res.json()) as { ok: boolean; message?: string };
@@ -141,7 +143,7 @@ export function PmskForm() {
       }
 
       // Fire tracking only after confirmed API success
-      trackLeadSubmitted("pmsk-lead-magnet");
+      if (lead.firstConfirmation()) tdxTrackLead(lead.eventId);
       trackEvent("audit_form_complete", { page: "pmsk" });
 
       router.push(

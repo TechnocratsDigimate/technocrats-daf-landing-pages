@@ -1,24 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, randomUUID } from "crypto";
+import { randomUUID } from "crypto";
 import { emailEnabled, whatsappEnabled, sendCalculatorLink } from "@/lib/site/calculator-followup";
 import { submitAiVisibilityLead } from "@/lib/ai-visibility-lead";
 import { validateEmail, validatePhone, validateStepOne } from "@/lib/site/enquiry";
 import { type LedgerResult, deliverOnce } from "@/lib/site/lead-ledger";
 import { type Destinations, destinations, diagnosticHost, resolveDeployment } from "@/lib/site/deploy-env";
 import {
-  type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations, withoutAttributionFields
+  META_GRAPH_VERSION, type NewJob, OutboxUnavailable, confirmIntegrations, drainOutbox, outboxHealth, outboxStatus, stageIntegrations, withoutAttributionFields
 } from "@/lib/site/lead-outbox";
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
 import { hubspotAttributionFields, hubspotContext, readAttribution, utmFromAttribution } from "@/lib/site/attribution";
+import { capiLeadBody } from "@/lib/site/capi";
+import { WAITLIST_FORM, waitlistRequest } from "@/lib/site/workshop-waitlist";
 import { receiverBody } from "@/lib/site/receiver-auth";
 import { installReceiverDelivery } from "@/lib/site/receiver-delivery";
 
 // Receiver jobs (the purchase log) left pending by a restart are drained by this route's GET as well.
 installReceiverDelivery();
-
-function sha256(value: string): string {
-  return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
-}
 
 // ─── GET: health / method-check ───────────────────────────────────────────────
 // Browsers and uptime monitors hit this URL via GET.
@@ -204,6 +202,13 @@ export async function POST(request: NextRequest) {
     };
   }
 
+  // Workshop waitlist: no payment is taken; only validated, allowlisted answers continue.
+  if (body?.formType === WAITLIST_FORM) {
+    const waitlist = waitlistRequest(body);
+    if (!waitlist.body) return NextResponse.json({ ok: false, message: waitlist.error }, { status: 400 });
+    body = waitlist.body;
+  }
+
   // Isolated snapshot flow: validated contact consent and acknowledged routing.
   // Existing funnels continue through their unchanged handler below.
   if (body?.niche === "ai_visibility" || body?.formType === "ai_visibility_snapshot" ||
@@ -229,7 +234,7 @@ export async function POST(request: NextRequest) {
 
   const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
   const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
-  const analyticsConsent = (isTdxEnquiry || access) && request.cookies.get("td_tracking_consent")?.value === "accepted";
+  const analyticsConsent = request.cookies.get("td_tracking_consent")?.value === "accepted";
   if (isTdxEnquiry) {
     const fields = body.answers || {};
     const getText = (key: string) => typeof fields[key] === "string" ? fields[key] : "";
@@ -248,7 +253,7 @@ export async function POST(request: NextRequest) {
   }
   // QA classification is decided here on the server, independent of consent (see lib/site/qa-class.ts).
   const qaClass = qaClassFor(dest.env, request.headers.get(QA_KEY_HEADER) ?? request.cookies.get(QA_KEY_COOKIE)?.value);
-  const attributed = { ...body, utm: lastTouchUtm ?? (isTdxEnquiry && !analyticsConsent ? undefined : body.utm) };
+  const attributed = { ...body, utm: lastTouchUtm ?? ((isTdxEnquiry || body.formType === WAITLIST_FORM) && !analyticsConsent ? undefined : body.utm) };
   const leadPayload = buildLeadPayload(attributed, dest);
   // The receiver stores answers as JSON (column N), so both touches are kept without a sheet or script change.
   leadPayload.answers = { ...leadPayload.answers, attribution: JSON.stringify(attribution) };
@@ -278,29 +283,20 @@ export async function POST(request: NextRequest) {
       jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot },
         body: { fields: [...fields, ...hubspotAttributionFields(attribution)], context: hubspotContext(payload.pagePath, attribution) } });
     }
-    // Meta Conversions API: server-side Lead event, only with analytics consent for TDX enquiries.
-    if (dest.capi && (calculator ? access && analyticsConsent : !isTdxEnquiry || analyticsConsent)) {
-      const userData: Record<string, string> = {};
-      if (payload.email) userData.em = sha256(payload.email);
-      if (payload.phone) userData.ph = sha256(payload.phone.replace(/\D/g, ""));
+    // Meta Conversions API: every funnel needs optional-tracking consent and the id its browser Pixel used.
+    // Forms that share no id (the two protected funnels) stay Pixel-only, so no lead is counted twice.
+    const capiBody = dest.capi && (!calculator || access) ? capiLeadBody({
+      consent: analyticsConsent, eventId: leadEventId, email: payload.email, phone: payload.phone,
+      pagePath: payload.pagePath, niche: payload.niche, funnelType: payload.funnelType,
+      userAgent: request.headers.get("user-agent"),
+      fbp: request.cookies.get("_fbp")?.value, fbc: request.cookies.get("_fbc")?.value,
+    }) : null;
+    if (dest.capi && capiBody) {
       jobs.push({
         provider: "capi",
         env: dest.env,
         target: { pixelId: dest.capi.pixelId, ...(dest.capi.testEventCode ? { testEventCode: dest.capi.testEventCode } : {}) },
-        body: {
-          data: [
-            {
-              event_name: "Lead",
-              // Same id as the browser Pixel Lead event, so Meta counts one conversion, not two.
-              ...(leadEventId ? { event_id: leadEventId } : {}),
-              event_time: Math.floor(Date.now() / 1000),
-              action_source: "website",
-              event_source_url: `https://technocratsdigimate.com${payload.pagePath || "/"}`,
-              user_data: userData,
-              custom_data: { niche: payload.niche, funnel_type: payload.funnelType },
-            },
-          ],
-        },
+        body: capiBody,
       });
     }
     return jobs;
@@ -312,7 +308,7 @@ export async function POST(request: NextRequest) {
     for (const job of jobs) {
       const url = job.provider === "hubspot"
         ? `https://api.hsforms.com/submissions/v3/integration/submit/${job.target.portalId}/${job.target.formGuid}`
-        : `https://graph.facebook.com/v19.0/${job.target.pixelId}/events?access_token=${dest.capi?.token ?? ""}`;
+        : `https://graph.facebook.com/${META_GRAPH_VERSION}/${job.target.pixelId}/events?access_token=${dest.capi?.token ?? ""}`;
       const body = job.provider === "capi" && job.target.testEventCode ? { ...job.body, test_event_code: job.target.testEventCode }
         : job.provider === "hubspot" ? withoutAttributionFields(job.body) : job.body;
       fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
@@ -322,7 +318,7 @@ export async function POST(request: NextRequest) {
 
   // Every funnel: provider jobs are staged durably BEFORE the receiver is called and released only after the
   // receiver acknowledged the stored lead (HubSpot and Meta never receive a lead the CRM did not store).
-  // TDX enquiries are keyed by the client's eventId (shared with the browser Pixel); other funnels get a
+  // Forms that send an eventId (shared with the browser Pixel) are keyed by it; the others get a
   // server key per submission. The outcome is written into the stored row (integrationStatus), so a
   // degraded outbox is never silent:
   //   "queued"                      jobs staged; confirmed and sent after the receiver acknowledges
