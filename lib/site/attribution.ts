@@ -89,3 +89,10 @@ export function hubspotContext(pagePath: string, a: Attribution) {
   }
   return { pageUri: url.toString() };
 }
+
+/** One line for sheets with a single source column (SCALE Leads). */
+export function attributionSummary(a: Attribution) {
+  if (a.status !== "recorded") return `source ${a.status === "no_consent" ? "not recorded (no consent)" : "not recorded"}`;
+  const brief = (t: Touch) => [t.trafficType, t.source, t.campaign].filter(Boolean).join(" / ");
+  return `last: ${brief(a.lastTouch)} | first: ${brief(a.firstTouch)}`.slice(0, 400);
+}

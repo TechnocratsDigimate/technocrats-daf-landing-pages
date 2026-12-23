@@ -1,10 +1,12 @@
 import {prepare} from '@/lib/scale/report.mjs'
 import {resolveDeployment,destinations} from '@/lib/site/deploy-env'
 import {receiverBody} from '@/lib/site/receiver-auth'
+import {attributionSummary,readAttribution} from '@/lib/site/attribution'
+import type {NextRequest} from 'next/server'
 
 const attempts=new Map<string, number>()
 const reply=(status:number)=>Response.json({ok:status===200},{status,headers:{'Cache-Control':'no-store'}})
-export async function POST(req:Request){
+export async function POST(req:NextRequest){
  const site=resolveDeployment(req.headers)
  if(!site.ok||site.env!=='production'||!['https://technocratsdigimate.com','https://www.technocratsdigimate.com'].includes(req.headers.get('origin') || ''))return reply(403)
  if(!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||'')||Number(req.headers.get('content-length'))>2500)return reply(400)
@@ -26,7 +28,7 @@ export async function POST(req:Request){
   url.searchParams.set('scale','ready')
   const ready=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)})
   if(!ready.ok||(await ready.json()).scale!=='scale_pdf_v1')return reply(503)
-  const result=await fetch(dest.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:receiverBody(payload,{secret:dest.receiverSecret,env:site.env}),signal:AbortSignal.timeout(25000)})
+  const result=await fetch(dest.webhookUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:receiverBody({...payload,source:attributionSummary(readAttribution(req.cookies))},{secret:dest.receiverSecret,env:site.env}),signal:AbortSignal.timeout(25000)})
   if(!result.ok)return reply(503)
   const res=await result.json()
   return reply(res.scale==='sent'&&res.id===payload.requestId?200:res.scale==='limited'?429:503)
