@@ -11,11 +11,10 @@ export const metadata = {
 export default async function ThankYouCoursePage({
   searchParams,
 }: {
-  searchParams: Promise<{ slug?: string; name?: string }>;
+  searchParams: Promise<{ slug?: string }>;
 }) {
   const query = await searchParams;
   const course = query.slug ? getCourseBySlug(query.slug) : undefined;
-  const name = query.name ?? "there";
 
   const message = course?.thankYouMessage ??
     "Your purchase is confirmed! You'll receive access details on WhatsApp within 2 hours.";
@@ -30,7 +29,7 @@ export default async function ThankYouCoursePage({
 
       <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-gold">Payment Confirmed</p>
       <h1 className="mb-4 text-3xl font-extrabold text-white md:text-4xl">
-        Welcome, {name}!
+        Welcome!
       </h1>
 
       {course && (

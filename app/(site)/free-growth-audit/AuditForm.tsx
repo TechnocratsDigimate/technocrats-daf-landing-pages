@@ -267,7 +267,7 @@ export function AuditForm() {
       });
 
       router.push(
-        `/thank-you?type=audit&name=${encodeURIComponent(form.name.trim())}`
+        "/thank-you?type=audit"
       );
     } catch {
       setSubmitError(

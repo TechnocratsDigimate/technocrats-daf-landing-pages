@@ -350,6 +350,12 @@ async function sendToReceiver(job: Job & { body: Record<string, unknown> }): Pro
   }
 }
 
+/** The HubSpot form body without our td_ attribution fields. */
+export function withoutAttributionFields(body: Record<string, unknown>): Record<string, unknown> {
+  const fields = Array.isArray(body.fields) ? (body.fields as { name?: string }[]) : [];
+  return { ...body, fields: fields.filter((f) => !String(f?.name).startsWith("td_")) };
+}
+
 type SendResult = { ok: boolean; permanent: boolean; status?: number; error?: string };
 
 async function send(job: Job): Promise<SendResult> {
@@ -372,13 +378,23 @@ async function send(job: Job): Promise<SendResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await deps.fetch(url, {
+    const post = (payload: Record<string, unknown>) => deps.fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       cache: "no-store",
       signal: controller.signal,
     });
+    let res = await post(body);
+    // HubSpot refuses the whole submission (400, nothing stored) while a field is missing from the form. The
+    // lead matters more than its source: send it again without the attribution fields.
+    if (job.provider === "hubspot" && res.status === 400) {
+      const plain = withoutAttributionFields(body);
+      if ((plain.fields as unknown[]).length < (body.fields as unknown[]).length) {
+        console.warn("[lead-outbox] HubSpot refused the attribution fields; add the td_ fields to the form", { id: job.id });
+        res = await post(plain);
+      }
+    }
     if (res.ok) return { ok: true, permanent: false, status: res.status };
     const permanent = res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
     const text = await res.text().catch(() => "");

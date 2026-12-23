@@ -8,6 +8,9 @@ type Options = {
   sheetUrl?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  /** Consented first/last touch as JSON, stored with the answers, and its last touch as UTM values. */
+  attribution?: string;
+  lastTouchUtm?: Record<string, string>;
 };
 const roles = new Set([
   "Agency owner / founder", "Agency team / client lead",
@@ -113,6 +116,11 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
     const value = text(suppliedUtm[key], 100);
     if (/^[a-zA-Z0-9 _.-]{1,100}$/.test(value)) utm[key] = value;
   }
+  // The consented last touch replaces what the page collected, so every form reports the same source.
+  if (options.lastTouchUtm) {
+    for (const key of Object.keys(utm)) delete utm[key];
+    Object.assign(utm, options.lastTouchUtm);
+  }
   // Preserve the existing webhook's niche/page/answers and flattened column contract.
   const cleanAnswers = {
     name, email, website, market, role, businessName: new URL(website).hostname,
@@ -120,7 +128,8 @@ export async function submitAiVisibilityLead(bodyValue: unknown, request: Reques
     businessType: role, location: market, service, marketingConsent,
     helpNeeded: isDemo ? "Free AI visibility strategy call — manual Google Meet confirmation" : "Free AI visibility snapshot",
     leadSource: "STEAL-001 " + enquiryType, requestId,
-    contactConsent: consentStatus
+    contactConsent: consentStatus,
+    ...(options.attribution ? { attribution: options.attribution } : {})
   };
   const payload = {
     submittedAt: new Date(now).toISOString(), requestId,
