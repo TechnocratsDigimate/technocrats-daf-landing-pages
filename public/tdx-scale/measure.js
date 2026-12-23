@@ -4,9 +4,12 @@
  const banner=by('scaleConsent')
  const query=new URLSearchParams(location.search)
  const channel=query.get('src')||query.get('utm_source')
- const source=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral'].includes(channel)?channel:'direct'
+ const campaign=query.get('utm_campaign')==='tdx_global_organic'?'tdx_global_organic':'scale100'
+ const legacySources=['home','resources','footer','linkedin','instagram','youtube','partner','whatsapp','referral']
+ const globalMedia={facebook:'organic_social',instagram:'organic_social',youtube:'organic_video',x:'organic_social',reddit:'community',quora:'community',substack:'newsletter',partner:'referral',email:'email',whatsapp:'messaging',directory:'referral',linkedin:'organic_social'}
+ const source=campaign==='tdx_global_organic'?(Object.hasOwn(globalMedia,channel)?channel:'direct'):(legacySources.includes(channel)?channel:'direct')
+ const medium=campaign==='tdx_global_organic'?(Object.hasOwn(globalMedia,source)?globalMedia[source]:'organic'):'organic'
  const live=['technocratsdigimate.com','www.technocratsdigimate.com'].includes(location.hostname)
- const campaign='scale100'
  const excluded=query.has('qa')||query.get('src')==='internal'
  const key='scale100analytics'
  const choice=()=>document.cookie.split('; ').find(c=>c.startsWith(key+'='))?.split('=')[1]
@@ -23,7 +26,7 @@
   window.dataLayer=window.dataLayer||[]
   tag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'granted'})
   tag('js',new Date())
-  tag('config',id,{page_location:page,page_referrer:'',send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,campaign_source:source,campaign_medium:'organic',campaign_name:campaign})
+  tag('config',id,{page_location:page,page_referrer:'',send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,campaign_source:source,campaign_medium:medium,campaign_name:campaign})
   const script=document.createElement('script')
   script.async=true
   script.src='https://www.googletagmanager.com/gtag/js?id='+id
