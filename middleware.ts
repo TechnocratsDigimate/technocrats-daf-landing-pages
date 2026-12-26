@@ -1,3 +1,4 @@
+import { contactDocument } from "./lib/site/contact-document";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
@@ -26,6 +27,12 @@ const GONE_PATHS = new Set([
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  // Printed QR and plain Contact links. A full document also unloads tracking
+  // previously activated on a different page. Keep existing campaign journeys.
+  if (pathname === "/contact" && !request.nextUrl.searchParams.has("journey") &&
+      (request.method === "GET" || request.method === "HEAD")) {
+    return contactDocument();
+  }
   const full = pathname + search;
 
   if (
@@ -38,6 +45,7 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/contact",
     "/wp-:path*",
     "/xmlrpc.php",
     "/wp-cron.php",
