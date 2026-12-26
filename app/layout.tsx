@@ -38,6 +38,7 @@ const orgSchema = {
   "@id": "https://technocratsdigimate.com/#organization",
   name: "Technocrats Digimate",
   legalName: "Technocrats Digimate Private Limited",
+  founder: { "@id": "https://gautampunj.com/#gautam-punj" },
   url: "https://technocratsdigimate.com",
   logo: "https://technocratsdigimate.com/assets/brand/logo-white.svg",
   description: "Global performance marketing and AI automation agency specialising in Meta Ads, Google Ads, lead generation and conversion tracking, and operator of TDX AI Visibility: evidence-led AI search visibility assessments for US businesses and agencies.",
