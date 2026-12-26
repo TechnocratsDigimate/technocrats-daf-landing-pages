@@ -45,9 +45,11 @@ export default function AboutPage() {
           {
             "@context": "https://schema.org",
             "@type": "Person",
-            "@id": `${SITE}/about#gautam-punj`,
+            "@id": "https://gautampunj.com/#gautam-punj",
             name: "Gautam Punj",
             jobTitle: "Founder",
+            url: "https://gautampunj.com/about/",
+            sameAs: ["https://www.linkedin.com/in/gautam-punj/"],
             worksFor: { "@id": `${SITE}/#organization` },
             image: `${SITE}/assets/brand/founder.jpeg`,
             knowsAbout: ["Performance marketing", "Meta Ads", "Google Ads", "Conversion tracking", "AI automation", "AI search visibility"],
@@ -104,7 +106,7 @@ export default function AboutPage() {
             <Kicker tone="signal">Founder</Kicker>
             <h2 className="t-h2 mt-5">Gautam Punj</h2>
             <p className="t-lead mt-6 max-w-[50ch] text-tdx-mist/80">
-              Gautam leads strategy across Meta Ads, Google Ads, funnel architecture, tracking and AI automation.
+              Gautam leads strategy across Meta Ads, Google Ads, funnel architecture, tracking and AI automation. Read his <a className="underline underline-offset-4" href="https://gautampunj.com/about/">founder profile and practical marketing guides</a>.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link className="btn btn-signal" data-cta-id="about-book" href="/contact?journey=business#start">Book a strategy call <span aria-hidden="true" className="arr">→</span></Link>

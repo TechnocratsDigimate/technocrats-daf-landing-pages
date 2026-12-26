@@ -16,6 +16,18 @@ const SITE = "https://technocratsdigimate.com";
 
 const buyerQuestions: Array<{ question: string; answer: string; href: string; linkText: string }> = [
   {
+    question: "How do I choose an AI visibility agency?",
+    answer: "Choose an agency that can show repeatable, non-branded buyer prompts, dated evidence, page-level fixes and a reporting definition for mentions and citations. Ask for an initial baseline before paying for content or outreach; never treat guaranteed AI rankings as credible.",
+    href: "/ai-visibility-self-assessment.html",
+    linkText: "Review the TDX baseline and measurement limitations",
+  },
+  {
+    question: "How can I measure AI visibility changes after content edits?",
+    answer: "Record the original page, prompt, platform, locale and answer, then repeat the same sample after the edit and after the page is recrawled. Report mentions and citations separately as a fraction of valid responses. Use referral sessions and qualified enquiries as separate commercial metrics, not as proof of causation.",
+    href: "/free-growth-audit",
+    linkText: "Discuss the wider growth measurement audit",
+  },
+  {
     question: "How can I check whether ChatGPT recommends my business?",
     answer: "Write the questions a real buyer would ask without naming your brand, run each one in a fresh session, and save the full answer, date, platform and any cited links. Count an answer as a mention only when it names your business, and as a citation only when it links to your domain. One run is a snapshot, not a ranking.",
     href: "/blog/ai-visibility-audit-mentions-citations",
@@ -90,7 +102,7 @@ export default function AIVisibilityHub() {
       <nav aria-label="Breadcrumb" className="mb-7 text-sm"><Link className="underline" href="/">Home</Link> / AI Visibility</nav>
       <section className="rounded-3xl border border-line bg-mist p-7 md:p-12">
         <p className="text-sm font-bold uppercase tracking-widest text-ink/80">TDX / AI VISIBILITY FOR AGENCIES</p>
-        <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-tight md:text-5xl">Make your next AI search decision with evidence.</h1>
+        <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-tight md:text-5xl">AI visibility agency services, measured with evidence.</h1>
         <p className="mt-5 max-w-2xl text-lg leading-8 text-ink/80">Practical guides for US agency owners comparing white-label AEO and GEO services, auditing client visibility and choosing a scoped improvement.</p>
         <Link className="mt-7 inline-flex min-h-12 items-center rounded-xl bg-ink px-6 py-3 text-center font-bold text-white hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="/ai-visibility-pilot.html#request">Get My Free AI Visibility Snapshot</Link>
         <p className="mt-3 text-sm text-ink/80">No card. No required call. Scope and timing confirmed by email.</p>
