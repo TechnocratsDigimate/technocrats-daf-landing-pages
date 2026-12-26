@@ -1,0 +1,30 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f1efe9; font:16px/1.35 system-ui,sans-serif; color:#071626 }
+main { margin:auto; max-width:480px; background:white; box-shadow:0 16px 60px #342b201a }
+header, section { padding:16px clamp(14px,5vw,26px) }
+header { background:linear-gradient(120deg,#040e19,#0c2336); color:white }
+.brand { display:block; width:185px; margin-bottom:14px }
+.profile, .consent { display:flex; gap:14px; align-items:center }
+.profile img { object-fit:cover; object-position:top; border-radius:15px; border:1px solid #ddc89f }
+h1,h2,p { margin:0 }
+h1 { font:normal clamp(28px,8vw,36px)/1.2 Georgia,serif }
+.profile p { font-size:14px; color:#e0d8cd; margin-top:4px }
+nav { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px }
+nav a,button { display:grid; place-items:center; border-radius:10px; background:#252832; color:white; font:600 14px/1.25 system-ui; text-align:center; text-decoration:none; min-height:48px; padding:6px; border:1px solid #55575f }
+nav a:first-child { background:#e4c285; color:#16171d; border-color:transparent }
+nav a:nth-child(2) { background:#166044; border-color:transparent }
+h2 { font:normal 27px Georgia,serif; margin-bottom:14px }
+label { display:block; font-size:14px; font-weight:550; margin-bottom:8px }
+small { color:#686971; font-size:13px; font-weight:400 }
+input:not([type=checkbox]),select { background:#fbfbfa; border:1px solid #cdced1; border-radius:9px; width:100%; height:44px; padding:0 10px; margin-top:4px; font:16px system-ui; color:inherit }
+.consent { align-items:flex-start; font-size:14px; font-weight:400; gap:10px; margin:14px 0 }
+.consent input { flex:none; width:20px; height:20px; margin:0; accent-color:#166044 }
+.consent a { color:#105640 }
+button { width:100%; cursor:pointer; font-size:16px; background:#071626 }
+button:disabled { opacity:.65 }
+[role=status]:not(:empty) { padding:16px; background:#f6f2e9; border-radius:10px; margin-top:12px }
+:focus-visible { outline:3px solid #488bde; outline-offset:2px }
+@media(min-width:520px) { main { margin:28px auto; border-radius:22px; overflow:hidden } }
+@media(max-width:360px) { nav a { font-size:13px } }
+footer { display:grid; text-align:center; padding-bottom:14px }
+footer a { font-size:14px; color:#455563; padding:12px }

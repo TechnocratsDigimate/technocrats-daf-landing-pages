@@ -1,3 +1,4 @@
+import { CARD_FORM, CARD_SOURCE, cardLead, cardLimited } from "@/lib/site/visiting-card";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { emailEnabled, whatsappEnabled, sendCalculatorLink } from "@/lib/site/calculator-followup";
@@ -161,7 +162,21 @@ export async function POST(request: NextRequest) {
   }
   const dest = destinations(resolved.env);
   // First/last touch from the consented first-party cookie; form senders do not need to know about it.
-  const attribution = readAttribution(request.cookies);
+  const card = body?.formType === CARD_FORM;
+  if (card) {
+    if (cardLimited(request.headers)) {
+      return NextResponse.json({ ok: false, message: "Please wait a minute before trying again." }, { status: 429 });
+    }
+    const clean = cardLead(body.answers);
+    if (!clean || request.headers.get("sec-fetch-site") === "cross-site" ||
+        !request.headers.get("content-type")?.startsWith("application/json")) {
+      return NextResponse.json({ ok: false, message: "Check your name, international mobile number, email and consent." }, { status: 400 });
+    }
+    body = clean;
+  } else if (body?.niche === CARD_SOURCE) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  const attribution = card ? { status: "no_consent" as const } : readAttribution(request.cookies);
   const lastTouchUtm = utmFromAttribution(attribution);
 
   // Calculator access is a resource request, separate from a sales enquiry.
@@ -237,7 +252,7 @@ export async function POST(request: NextRequest) {
 
   const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
   const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
-  const analyticsConsent = request.cookies.get("td_tracking_consent")?.value === "accepted";
+  const analyticsConsent = request.cookies.get("td_tracking_consent")?.value === "accepted" && !card;
   if (isTdxEnquiry) {
     const fields = body.answers || {};
     const getText = (key: string) => typeof fields[key] === "string" ? fields[key] : "";
@@ -258,6 +273,8 @@ export async function POST(request: NextRequest) {
   const qaClass = qaClassFor(dest.env, request.headers.get(QA_KEY_HEADER) ?? request.cookies.get(QA_KEY_COOKIE)?.value);
   const attributed = { ...body, utm: lastTouchUtm ?? ((isTdxEnquiry || body.formType === WAITLIST_FORM) && !analyticsConsent ? undefined : body.utm) };
   const leadPayload = buildLeadPayload(attributed, dest);
+  // Use the existing business notification template only after card validation.
+  if (card) leadPayload.formType = "tdx_business_enquiry";
   // The receiver stores answers as JSON (column N), so both touches are kept without a sheet or script change.
   leadPayload.answers = { ...leadPayload.answers, attribution: JSON.stringify(attribution) };
   const payload = qaClass ? { ...leadPayload, qaClass } : leadPayload;
@@ -288,7 +305,7 @@ export async function POST(request: NextRequest) {
     }
     // Meta Conversions API: every funnel needs optional-tracking consent and the id its browser Pixel used.
     // Forms that share no id (the two protected funnels) stay Pixel-only, so no lead is counted twice.
-    const capiBody = dest.capi && (!calculator || access) ? capiLeadBody({
+    const capiBody = !card && dest.capi && (!calculator || access) ? capiLeadBody({
       consent: analyticsConsent, eventId: leadEventId, email: payload.email, phone: payload.phone,
       pagePath: payload.pagePath, niche: payload.niche, funnelType: payload.funnelType,
       userAgent: request.headers.get("user-agent"),
