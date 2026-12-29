@@ -251,6 +251,15 @@ export async function POST(request: NextRequest) {
   }
 
   const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
+  const usAgency = typeof body.pagePath === "string" && /^\/us-agencies\/(white-label|growth-audit|case-study)$/.test(body.pagePath);
+  if (usAgency && (body.formType !== "tdx_agency_enquiry" || body.niche !== "TDX Agency Partner" ||
+      body.answers?.offer !== body.pagePath?.split("/")[2] || body.answers?.marketingConsent !== "not_given" ||
+      !["role", "need", "context", "timeline"].every(key => {
+        const field = body.answers?.[key];
+        return typeof field === "string" && field.trim().length > 0 && field.length <= 100;
+      }))) {
+    return NextResponse.json({ ok: false, message: "Please complete your agency brief." }, { status: 400 });
+  }
   const leadEventId = typeof body.eventId === "string" && /^tdx-[A-Za-z0-9-]{8,64}$/.test(body.eventId) ? body.eventId : "";
   const analyticsConsent = request.cookies.get("td_tracking_consent")?.value === "accepted" && !card;
   if (isTdxEnquiry) {
@@ -299,7 +308,10 @@ export async function POST(request: NextRequest) {
       if (payload.email) hsFields.push({ name: "email", value: payload.email });
       if (payload.city) hsFields.push({ name: "city", value: payload.city });
       // An email-only request must not clear existing CRM names or phone numbers.
-      const fields = calculator ? hsFields.filter(field => field.name === "email") : hsFields;
+      // The US agency forms collect a country and no phone. Preserve existing CRM contact details.
+      const fields = calculator ? hsFields.filter(field => field.name === "email")
+        : usAgency ? hsFields.filter(field => field.value && field.name !== "city" && field.name !== "phone")
+        : hsFields;
       jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot },
         body: { fields: [...fields, ...hubspotAttributionFields(attribution)], context: hubspotContext(payload.pagePath, attribution) } });
     }
