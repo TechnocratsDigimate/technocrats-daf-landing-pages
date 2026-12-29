@@ -9,12 +9,12 @@ type Props = { params: Promise<{ offer: string }> };
 
 export const dynamicParams = false;
 export function generateStaticParams() {
-  return ["white-label"].map((offer) => ({ offer }));
+  return Object.keys(offers).map((offer) => ({ offer }));
 }
 
 async function readOffer({ params }: Props) {
   const { offer } = await params;
-  if (offer !== "white-label") notFound();
+  if (!Object.hasOwn(offers, offer)) notFound();
   return offer as Offer;
 }
 

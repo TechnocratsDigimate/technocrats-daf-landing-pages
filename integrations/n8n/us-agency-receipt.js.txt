@@ -1,0 +1,27 @@
+if (!['trigger','production'].includes($execution.mode)) return [];
+const offers = {
+ 'white-label':['Your white-label pilot request','Thanks for outlining your handoff. Which part takes the most time right now, the build, weekly changes or client reporting? Reply with a brief for one account, without client names or logins.'],
+ 'growth-audit':['Your agency growth audit request','Which public page should we review? Reply with its URL. If available, include 30-day totals for inquiries, qualified prospects, bookings and attended calls. Please leave names out.'],
+ 'case-study':['Your campaign review request','Bring two campaigns from the same period. Spend, inquiries, qualified leads and attended calls are enough to start. Leave missing figures blank and omit client identifiers.']
+};
+const now=Date.now(), day=86400000;
+const used=$getWorkflowStaticData('global').agencyReceipts ||= {};
+for (const id of Object.keys(used)) if(now-used[id]>2*day) delete used[id];
+const rows=[];
+for(const {json:r} of $input.all()){
+ if(r['Form type (v4)']!=='tdx_agency_enquiry'||r.Consent!=='contact_consent_accepted'||r['Intake status']==='qa') continue;
+ let a;try{a=JSON.parse(r['Form Answers'])}catch{continue}
+ if(!a||!Object.hasOwn(offers,a.offer)||r['Page Path']!=='/us-agencies/'+a.offer||a.fulfillment!=='agency_receipt'||a.marketingConsent!=='not_given') continue;
+ const t=Date.parse(a.requestedAt),id=String(r['Request ID (v4)']||''),email=String(r.Email||'').trim().toLowerCase();
+ if(!Number.isFinite(t)||t>now||now-t>day||!/^[a-z0-9-]{8,64}$/i.test(id)||!/^[a-z0-9_.%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)||email!==a.email) continue;
+ rows.push({t,id,email,offer:a.offer});
+}
+rows.sort((a,b)=>a.t-b.t);
+for(const r of rows){
+ if(used[r.id]||rows.some(x=>x.offer===r.offer&&x.email===r.email&&used[x.id]&&now-used[x.id]<day)) continue;
+ const [subject,body]=offers[r.offer];
+ const message=[body,'If you have not booked yet, choose a 15-minute discovery call with this email address: https://calendly.com/punj-sunny/new-meeting','Technocrats Digimate','This email confirms your request. You have not been added to a marketing list.'].join('\n\n');
+ used[r.id]=now;
+ return [{json:{to:r.email,subject,message}}];
+}
+return [];
