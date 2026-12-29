@@ -1,4 +1,5 @@
 import { CARD_FORM, CARD_SOURCE, cardLead, cardLimited } from "@/lib/site/visiting-card";
+import { validAgencyWebsite } from "@/lib/site/agency-website";
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { emailEnabled, whatsappEnabled, sendCalculatorLink } from "@/lib/site/calculator-followup";
@@ -253,6 +254,7 @@ export async function POST(request: NextRequest) {
   const isTdxEnquiry = /^tdx_(business|agency|ai|strategic)_enquiry$/.test(body.formType || "");
   const usAgency = typeof body.pagePath === "string" && /^\/us-agencies\/(white-label|growth-audit|case-study)$/.test(body.pagePath);
   if (usAgency && (body.formType !== "tdx_agency_enquiry" || body.niche !== "TDX Agency Partner" ||
+      (body.pagePath === "/us-agencies/growth-audit" && !validAgencyWebsite(body.answers?.businessName)) ||
       body.answers?.offer !== body.pagePath?.split("/")[2] || body.answers?.marketingConsent !== "not_given" ||
       !["role", "need", "context", "timeline"].every(key => {
         const field = body.answers?.[key];

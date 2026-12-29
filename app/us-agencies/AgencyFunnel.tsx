@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { buildLeadBody, eventIdFor, leadFingerprint, settleLead, validateEmail } from "@/lib/site/enquiry";
 import { tdxTrack } from "@/lib/site/analytics";
 import { agencyLead, agencyStep } from "./measurement";
+import { agencyWebsitePattern } from "@/lib/site/agency-website";
 import { hasTrackingConsent, openCookiePreferences } from "@/lib/tracking";
 import { offers, type Offer, booking } from "./offers";
 
@@ -179,6 +180,8 @@ export default function AgencyFunnel({
         const link = new URL(booking);
         if (hasTrackingConsent()) {
           for (const [k, v] of Object.entries(utm)) link.searchParams.set(k, v);
+          // Identify this booking link even on a direct visit. Never invent an ad source.
+          if (!link.searchParams.has("utm_content")) link.searchParams.set("utm_content", source);
           setCalendar(link.href);
         }
         if (settleLead(eventId, store)) {
@@ -488,7 +491,7 @@ export default function AgencyFunnel({
                       required
                       minLength={2}
                       maxLength={160}
-                      pattern={audit ? "(https?://)?[^ /]+[.][^ /]+.*" : undefined}
+                      pattern={audit ? agencyWebsitePattern : undefined}
                       title={audit ? "Use your agency’s public website, such as agency.com" : undefined}
                       placeholder={audit ? "agency.com" : ""}
                       autoComplete={audit ? "url" : "organization"}

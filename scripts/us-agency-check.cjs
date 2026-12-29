@@ -100,6 +100,12 @@ async function main() {
       await css('button:has-text("Continue")').click();
       await css("[name=name]").fill("Local QA");
       await css("[name=email]").fill("qa@agency.invalid");
+      if (key === "growth-audit") {
+        for (const [value, valid] of [["agency name", false], ["a@b.com", false], ["agency.com", true], ["https://agency.com/path?q=1", true]]) {
+          await css("[name=company]").fill(value);
+          assert.equal(await css("[name=company]").evaluate((el) => el.checkValidity()), valid, value);
+        }
+      }
       await css("[name=company]").fill("agency.invalid");
       await css(".af-back").click();
       await css('button:has-text("Continue")').click();
@@ -116,7 +122,7 @@ async function main() {
         addr +
           "/us-agencies/" +
           key +
-          "?utm_source=meta&utm_medium=paid_social&utm_campaign=tdx_qa&utm_content=creative_01",
+          (key === "case-study" ? "" : "?utm_source=meta&utm_medium=paid_social&utm_campaign=tdx_qa&utm_content=creative_01"),
       );
       if (key === keys[0]) await p.getByRole("button", { name: "Accept all optional" }).click();
       await p.evaluate(
@@ -145,7 +151,7 @@ async function main() {
       await link.waitFor();
       const url = new URL(await link.getAttribute("href"));
       assert.equal(url.pathname, "/punj-sunny/new-meeting");
-      assert.equal(url.searchParams.has("utm_content"), accepted);
+      assert.equal(url.searchParams.get("utm_content"), !accepted ? null : key === "case-study" ? "us-agencies-case-study" : "creative_01");
       assert.ok(!url.search.includes("agency.invalid"));
       const lead = events.at(-1);
       assert.equal(lead.pagePath, "/us-agencies/" + key);
@@ -154,7 +160,7 @@ async function main() {
       assert.equal(lead.qaClass, "staging");
       assert.equal(lead.answers.fulfillment, "isolated");
       assert.ok(Math.abs(Date.now() - Date.parse(lead.answers.requestedAt)) < 60000);
-      assert.equal(lead.utmContent, accepted ? "creative_01" : "");
+      assert.equal(lead.utmContent, accepted && key !== "case-study" ? "creative_01" : "");
       assert.equal(lead.answers.marketingConsent, "not_given");
       if (key === keys[0]) assert.equal(events[0].requestId, events[1].requestId);
       assert.equal(
@@ -166,6 +172,7 @@ async function main() {
     assert.equal(events.length, 4);
     const sample = events.at(-1);
     for (const bad of [
+      { pagePath: "/us-agencies/growth-audit", answers: { ...sample.answers, offer: "growth-audit", businessName: "bad domain" } },
       { answers: { ...sample.answers, role: "" } },
       { consentStatus: "declined" },
       { formType: "tdx_business_enquiry" },
