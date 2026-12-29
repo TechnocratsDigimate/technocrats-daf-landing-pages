@@ -163,6 +163,7 @@ export default function AgencyFunnel({
       const eventId = pending.current.id;
       const ctl = new AbortController();
       const timeout = window.setTimeout(() => ctl.abort(), 20000);
+      let duplicate = false;
       try {
         const response = await fetch("/api/leads", {
           method: "POST",
@@ -172,6 +173,7 @@ export default function AgencyFunnel({
         });
         const result = await response.json();
         if (!response.ok || result.ok !== true) throw new Error("Unconfirmed");
+        duplicate = result.duplicate === true;
       } finally {
         window.clearTimeout(timeout);
       }
@@ -184,8 +186,8 @@ export default function AgencyFunnel({
           if (!link.searchParams.has("utm_content")) link.searchParams.set("utm_content", source);
           setCalendar(link.href);
         }
-        if (settleLead(eventId, store)) {
-          agencyLead(eventId, offer);
+        if (settleLead(eventId, store) && !duplicate) {
+          agencyLead(eventId, offer, email, name);
           track("tdx_enquiry_submit", "accepted");
         }
       } catch {
@@ -424,7 +426,7 @@ export default function AgencyFunnel({
                 <small>No appointment is booked until Calendly confirms it.</small>
               </div>
             ) : (
-              <form onSubmit={send} onChange={start} method="post">
+              <form id={"tdx-" + offer} data-hs-do-not-collect="true" onSubmit={send} onChange={start} method="post">
                 <fieldset hidden={stage !== 1} disabled={busy}>
                   <label>
                     Your role
@@ -512,7 +514,8 @@ export default function AgencyFunnel({
                   <label className="af-consent">
                     <input type="checkbox" required name="consent" />
                     <span>
-                      Technocrats Digimate may email me about this request.{" "}
+                      Technocrats Digimate may store my details and email me about this request.{" "}
+                      If you allow optional tracking, we share your hashed name and email with Meta for ad measurement.{" "}
                       <a href={site + "/privacy-policy"} rel="noreferrer" target="_blank">
                         Privacy policy
                       </a>

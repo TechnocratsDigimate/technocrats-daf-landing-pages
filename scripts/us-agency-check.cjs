@@ -80,6 +80,8 @@ async function main() {
         await p.screenshot({ path: path.join(captures, key + w + ".png"), fullPage: true });
     }
     async function fill(key) {
+      assert.equal(await css(".af-form form").getAttribute("data-hs-do-not-collect"), "true");
+      assert.equal(await css(".af-form form").getAttribute("id"), "tdx-" + key);
       if (key === "white-label") await css(".af-tabs button").last().click();
       if (key === "growth-audit") await css(".af-options button").nth(1).click();
       if (key === "case-study") {
