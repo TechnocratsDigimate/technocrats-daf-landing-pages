@@ -8,7 +8,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const captures = process.env.CAPTURE_DIR;
-const keys = ["white-label"];
+const keys = ["white-label", "growth-audit", "case-study"];
 const events = [];
 let reject = false;
 const sink = http.createServer(async (req, res) => {
@@ -152,6 +152,8 @@ async function main() {
       assert.equal(lead.formType, "tdx_agency_enquiry");
       assert.equal(lead.answers.offer, key);
       assert.equal(lead.qaClass, "staging");
+      assert.equal(lead.answers.fulfillment, "isolated");
+      assert.ok(Math.abs(Date.now() - Date.parse(lead.answers.requestedAt)) < 60000);
       assert.equal(lead.utmContent, accepted ? "creative_01" : "");
       assert.equal(lead.answers.marketingConsent, "not_given");
       if (key === keys[0]) assert.equal(events[0].requestId, events[1].requestId);
@@ -161,7 +163,7 @@ async function main() {
       );
       console.log("PASS", key, "layout, form, tracking permission, local receiver, booking link");
     }
-    assert.equal(events.length, keys.length + 1);
+    assert.equal(events.length, 4);
     const sample = events.at(-1);
     for (const bad of [
       { answers: { ...sample.answers, role: "" } },
@@ -175,7 +177,7 @@ async function main() {
       });
       assert.equal(result.status, 400);
     }
-    assert.equal(events.length, keys.length + 1);
+    assert.equal(events.length, 4);
     console.log("PASS incomplete agency brief, declined contact consent and mismatched form blocked");
     if (process.argv[2]) {
       await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
@@ -188,7 +190,7 @@ async function main() {
         await css(".af-form button[type=submit]:visible").click();
         await css('.af-form a[href*="calendly"]').waitFor();
       }
-      assert.equal(events.length, keys.length + 1);
+      assert.equal(events.length, 4);
       console.log("PASS three simulated offline journeys");
     }
     assert.deepEqual(errors, []);

@@ -292,6 +292,10 @@ export async function POST(request: NextRequest) {
   // Meta CAPI so test submissions reach only the configured (mock) webhook. A verified production QA
   // submission is isolated the same way: it never reaches production HubSpot or Meta.
   const qaIsolated = process.env.LEADS_QA_ISOLATION === "true" || qaClass === "verified";
+  if (usAgency) {
+    payload.answers.requestedAt = new Date().toISOString();
+    payload.answers.fulfillment = qaIsolated || dest.env !== "production" ? "isolated" : "agency_receipt";
+  }
   if (calculator && (qaIsolated || dest.env !== "production")) payload.answers.fulfillment = "isolated";
 
   function integrationJobs(): NewJob[] {
