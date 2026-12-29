@@ -40,7 +40,7 @@ type TrackedWindow = Window & {
  * `lead_submitted` dataLayer event, payload and Pixel calls) and adds `event_id`/`eventID`, the id the
  * server also sends to Meta CAPI, so the browser and server Lead events deduplicate to one conversion.
  */
-export function tdxTrackLead(eventId: string) {
+export function tdxTrackLead(eventId: string, pixel: "default" | "handledByCaller" = "default") {
   if (typeof window === "undefined" || !hasTrackingConsent()) return false;
   const w = window as TrackedWindow;
   const payload: Record<string, string> = {};
@@ -54,7 +54,7 @@ export function tdxTrackLead(eventId: string) {
   for (const [k, v] of Object.entries(raw)) if (v !== undefined && v !== "") payload[k] = v;
   w.dataLayer = w.dataLayer || [];
   w.dataLayer.push({ event: "lead_submitted", ...payload });
-  if (w.fbq && process.env.NEXT_PUBLIC_META_PIXEL_ID) {
+  if (pixel === "default" && w.fbq && process.env.NEXT_PUBLIC_META_PIXEL_ID) {
     w.fbq("trackCustom", "LeadSubmitted", payload);
     w.fbq("track", "Lead", { value: 0, currency: "INR" }, { eventID: eventId });
   }

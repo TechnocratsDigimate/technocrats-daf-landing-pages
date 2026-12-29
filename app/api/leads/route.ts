@@ -13,6 +13,7 @@ import {
 import { QA_KEY_COOKIE, QA_KEY_HEADER, qaClassFor } from "@/lib/site/qa-class";
 import { hubspotAttributionFields, hubspotContext, readAttribution, utmFromAttribution } from "@/lib/site/attribution";
 import { capiLeadBody } from "@/lib/site/capi";
+import { agencyBrief, agencyForm, agencyVisitor } from "@/lib/site/agency-crm";
 import { toE164 } from "@/lib/site/phone";
 import { WAITLIST_FORM, waitlistRequest } from "@/lib/site/workshop-waitlist";
 import { receiverBody } from "@/lib/site/receiver-auth";
@@ -318,8 +319,15 @@ export async function POST(request: NextRequest) {
       const fields = calculator ? hsFields.filter(field => field.name === "email")
         : usAgency ? hsFields.filter(field => field.value && field.name !== "city" && field.name !== "phone")
         : hsFields;
-      jobs.push({ provider: "hubspot", env: dest.env, target: { ...dest.hubspot },
-        body: { fields: [...fields, ...hubspotAttributionFields(attribution)], context: hubspotContext(payload.pagePath, attribution) } });
+      const agency = usAgency && dest.env === "production" && dest.hubspot.portalId === agencyForm.portalId;
+      const context = hubspotContext(payload.pagePath, attribution);
+      if (agency) {
+        fields.push({ name: "message", value: agencyBrief(payload.answers, eventKey.replace(/^tdx-/, "")) });
+        Object.assign(context, { pageName: "US agency / " + payload.answers.offer },
+          agencyVisitor(request.headers, request.cookies.get("hubspotutk")?.value, analyticsConsent));
+      }
+      jobs.push({ provider: "hubspot", env: dest.env, target: { ...(agency ? agencyForm : dest.hubspot) },
+        body: { fields: [...fields, ...hubspotAttributionFields(attribution)], context } });
     }
     // Meta Conversions API: every funnel needs optional-tracking consent and the id its browser Pixel used.
     // Forms that share no id (the two protected funnels) stay Pixel-only, so no lead is counted twice.

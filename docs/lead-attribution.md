@@ -8,7 +8,7 @@
 - **unknown** means the source was not recorded (for example consent was given after the landing page). It is never reported as direct.
 - **Lead sheet:** columns O–S hold the last touch; `(direct)` / `(none)` marks a recorded direct visit. Both touches are JSON in column N under `attribution`, with `no_consent` when tracking was not accepted.
 - **HubSpot:** the submission carries the page address with last-touch UTMs and eight contact properties, `td_first_touch_*` and `td_last_touch_*`. HubSpot refuses fields that are not on the form, so the outbox sends the lead again without them (nothing is stored on a refusal). Add the eight fields to the form as hidden fields to start receiving them.
-- HubSpot's `hutk` cookie is not sent: HubSpot de-duplicates by it and could overwrite an existing contact. System-managed source properties are never written.
+- The shared HubSpot form omits `hutk` to avoid overwriting a contact on a shared device. The dedicated US agency form accepts a consented visitor cookie with email-based contact separation enabled. See us-agency-release.md. System-managed source properties are never written.
 - A returning contact who submits from another browser replaces their `td_first_touch_*` values; the lead sheet keeps every submission.
 - Names are no longer put in thank-you page addresses, which analytics tools record.
 
